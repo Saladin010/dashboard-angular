@@ -1,5 +1,7 @@
 export const API_CONFIG = {
+  dashboardOrigin: 'https://dashboard-angular-4gb.pages.dev',
   baseUrl: 'https://orcaz.runasp.net/api/v1',
+  publicShareBaseUrl: 'https://orcaz.runasp.net',
   viewerBaseUrl: 'https://viewer-web.pages.dev',
   studioBaseUrl: 'https://studio-editor-dmx.pages.dev',
   endpoints: {
@@ -12,6 +14,32 @@ export const API_CONFIG = {
       list: '/admin/users',
       create: '/admin/users',
       patch: (id: string) => `/admin/users/${id}`
+    },
+    adminTenants: {
+      list: '/admin/tenants',
+      create: '/admin/tenants',
+      patch: (tenantId: string) => `/admin/tenants/${tenantId}`,
+      createAdmin: (tenantId: string) => `/admin/tenants/${tenantId}/admin`
+    },
+    branding: {
+      get: '/office/branding',
+      update: '/office/branding',
+      logoUploadUrl: '/office/branding/logo/upload-url',
+      logoConfirm: '/office/branding/logo/confirm'
+    },
+    furniture: {
+      list: '/furniture',
+      uploadUrl: '/furniture/upload-url',
+      create: '/furniture',
+      patch: (assetId: string) => `/furniture/${assetId}`,
+      delete: (assetId: string) => `/furniture/${assetId}`
+    },
+    adminFurniture: {
+      list: '/admin/furniture',
+      uploadUrl: '/admin/furniture/upload-url',
+      create: '/admin/furniture',
+      patch: (assetId: string) => `/admin/furniture/${assetId}`,
+      delete: (assetId: string) => `/admin/furniture/${assetId}`
     },
     properties: {
       list: '/properties',

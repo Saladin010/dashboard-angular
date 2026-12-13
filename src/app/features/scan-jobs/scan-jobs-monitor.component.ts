@@ -2,6 +2,7 @@ import { Component, inject, signal, computed, OnInit, OnDestroy } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule, ActivatedRoute } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { ScansService } from '../../core/services/scans.service';
 import { PropertiesService } from '../../core/services/properties.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -10,6 +11,8 @@ import {
   ScanJobDto,
   ScanRoomJobDto,
   DispatchTokenResponse,
+  PartETagDto,
+  RefreshMultipartPartsRequestDto,
   normalizeScanJobStatus,
   normalizeScanRoomStatus,
   normalizeCaptureMode,
@@ -37,6 +40,10 @@ interface DraftRoomClip {
   file: File | null;
 }
 
+const PART_SIZE_BYTES = 15 * 1024 * 1024;
+const MAX_REFRESH_PARTS_BATCH = 100;
+const UPLOAD_CUTOFF_MS = 48 * 60 * 60 * 1000;
+
 @Component({
   selector: 'app-scan-jobs-monitor',
   standalone: true,
@@ -47,6 +54,16 @@ interface DraftRoomClip {
 export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
   private readonly scansService = inject(ScansService);
   private readonly propertiesService = inject(PropertiesService);
+  openPreview(): void {
+    const token = this.authService.getAccessToken();
+    const scan = this.scan();
+    if (!token || !scan) return;
+    const url = new URL(API_CONFIG.viewerBaseUrl);
+    url.searchParams.set('previewScanId', scan.id);
+    url.hash = new URLSearchParams({ jwt: token }).toString();
+    window.open(url.href, '_blank', 'noopener,noreferrer');
+  }
+
   readonly authService = inject(AuthService);
   readonly i18n = inject(I18nService);
   private readonly route = inject(ActivatedRoute);
@@ -57,11 +74,24 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
   readonly selectedPropertyId = signal<string>('');
   readonly properties = signal<PropertyDto[]>([]);
   readonly propertyScans = signal<ScanJobDto[]>([]);
+  readonly scansNextCursor = signal<string | null>(null);
+  readonly scansHasMore = signal<boolean>(false);
   readonly isLoadingProperties = signal<boolean>(false);
   readonly isLoadingScansList = signal<boolean>(false);
+  readonly isLoadingOlderScans = signal<boolean>(false);
 
   readonly scan = signal<ScanJobDto | null>(null);
   readonly isLoadingScan = signal<boolean>(false);
+  readonly acknowledgedRoomIds = signal<Set<string>>(new Set());
+  readonly reconcilingRoomIds = signal<Set<string>>(new Set());
+  readonly roomsNeedingReselection = signal<Set<string>>(new Set());
+  readonly resumeSelectedFiles = signal<Record<string, File>>({});
+  readonly resumeErrorByRoom = signal<Record<string, string>>({});
+  readonly isResumingRoomId = signal<string | null>(null);
+
+  private propertyScansRequestSeq = 0;
+  private scanRequestSeq = 0;
+  private readonly uploadedPartsByScanRoom = new Map<string, Map<number, string>>();
   readonly scanStatusNormalized = computed(() => {
     const s = this.scan();
     return s ? normalizeScanJobStatus(s.status) : null;
@@ -195,6 +225,7 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
     });
 
     this.autoRefreshTimer = setInterval(() => {
+      if (this.isUploadingScan() || this.isResumingRoomId() || this.reconcilingRoomIds().size > 0) return;
       const s = this.scan();
       if (!s) return;
       const st = normalizeScanJobStatus(s.status);
@@ -238,11 +269,20 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
   }
 
   onPropertyChange(propertyId: string): void {
+    this.propertyScansRequestSeq++;
+    this.scanRequestSeq++;
     this.selectedPropertyId.set(propertyId);
     this.scan.set(null);
     this.searchScanIdInput = '';
     this.shareLinks.set([]);
     this.propertyScans.set([]);
+    this.scansNextCursor.set(null);
+    this.scansHasMore.set(false);
+    this.acknowledgedRoomIds.set(new Set());
+    this.reconcilingRoomIds.set(new Set());
+    this.roomsNeedingReselection.set(new Set());
+    this.resumeSelectedFiles.set({});
+    this.resumeErrorByRoom.set({});
     this.actionMessage.set(null);
     if (propertyId) {
       this.loadPropertyScans(propertyId);
@@ -267,31 +307,69 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
     })[0];
   }
 
-  loadPropertyScans(propertyId: string, autoSelectScanId?: string): void {
+  loadPropertyScans(propertyId: string, autoSelectScanId?: string, skipSelect = false): void {
+    const reqSeq = ++this.propertyScansRequestSeq;
     this.isLoadingScansList.set(true);
-    this.propertiesService.getPropertyScans(propertyId).subscribe({
-      next: (scans) => {
-        const activeScans = (scans || []).filter(
+    this.propertiesService.getPropertyScans(propertyId, { limit: 20 }).subscribe({
+      next: (page) => {
+        if (reqSeq !== this.propertyScansRequestSeq || propertyId !== this.selectedPropertyId()) return;
+        const activeScans = (page.items || []).filter(
           (s) => normalizeScanJobStatus(s.status) !== 'Archived'
         );
         this.propertyScans.set(activeScans);
+        this.scansNextCursor.set(page.nextCursor);
+        this.scansHasMore.set(page.hasMore);
         this.isLoadingScansList.set(false);
 
+        if (skipSelect) return;
+
         if (autoSelectScanId) {
-          this.loadScan(autoSelectScanId);
+          this.loadScan(autoSelectScanId, propertyId);
         } else if (activeScans.length > 0) {
           const best = this.pickBestScan(activeScans);
-          if (best) this.loadScan(best.id);
+          if (best) this.loadScan(best.id, propertyId);
         } else {
           this.scan.set(null);
           this.shareLinks.set([]);
         }
       },
       error: (err) => {
+        if (reqSeq !== this.propertyScansRequestSeq || propertyId !== this.selectedPropertyId()) return;
         this.isLoadingScansList.set(false);
         this.actionMessage.set({
           type: 'error',
           text: extractApiErrorMessage(err, 'تعذر تحميل جلسات المسح لهذا العقار.')
+        });
+      }
+    });
+  }
+
+  loadOlderPropertyScans(): void {
+    const propertyId = this.selectedPropertyId();
+    const cursor = this.scansNextCursor();
+    if (!propertyId || !cursor || !this.scansHasMore() || this.isLoadingOlderScans()) return;
+
+    const reqSeq = this.propertyScansRequestSeq;
+    this.isLoadingOlderScans.set(true);
+
+    this.propertiesService.getPropertyScans(propertyId, { cursor, limit: 20 }).subscribe({
+      next: (page) => {
+        if (reqSeq !== this.propertyScansRequestSeq || propertyId !== this.selectedPropertyId()) return;
+        this.isLoadingOlderScans.set(false);
+        const existingIds = new Set(this.propertyScans().map((s) => s.id));
+        const appended = (page.items || []).filter(
+          (s) => normalizeScanJobStatus(s.status) !== 'Archived' && !existingIds.has(s.id)
+        );
+        this.propertyScans.update((prev) => [...prev, ...appended]);
+        this.scansNextCursor.set(page.nextCursor);
+        this.scansHasMore.set(page.hasMore);
+      },
+      error: (err) => {
+        if (reqSeq !== this.propertyScansRequestSeq || propertyId !== this.selectedPropertyId()) return;
+        this.isLoadingOlderScans.set(false);
+        this.actionMessage.set({
+          type: 'error',
+          text: extractApiErrorMessage(err, 'تعذر تحميل جلسات المسح الأقدم.')
         });
       }
     });
@@ -335,10 +413,12 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
 
     const clips = this.draftClips();
     this.isUploadingScan.set(true);
+    this.acknowledgedRoomIds.set(new Set());
     this.uploadStatusText.set(this.i18n.isRtl() ? 'جاري إنشاء الجلسة وطلب روابط الرفع...' : 'Creating scan job...');
 
+    let createdScanId: string | null = null;
+
     try {
-      const { firstValueFrom } = await import('rxjs');
       const created = await firstValueFrom(
         this.scansService.createScan(propertyId, {
           captureMode: this.newScanCaptureMode,
@@ -352,16 +432,17 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
           }))
         })
       );
-
-      const completedRooms: { roomId: string; parts: { partNumber: number; eTag: string }[] }[] = [];
+      createdScanId = created.scanId;
 
       for (const roomUpload of created.clips) {
         const draft = clips.find((c) => c.roomId.trim() === roomUpload.roomId);
         if (!draft?.file) continue;
 
         const file = draft.file;
-        const partSize = roomUpload.partSizeBytes || 15 * 1024 * 1024;
-        const uploadedParts: { partNumber: number; eTag: string }[] = [];
+        const partSize = roomUpload.partSizeBytes || PART_SIZE_BYTES;
+        const uploadedParts: PartETagDto[] = [];
+        const partsMap = new Map<number, string>();
+        this.uploadedPartsByScanRoom.set(`${created.scanId}:${roomUpload.roomId}`, partsMap);
 
         for (const part of roomUpload.parts) {
           const start = (part.partNumber - 1) * partSize;
@@ -383,13 +464,30 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
             throw new Error('Missing ETag header from R2 response.');
           }
           uploadedParts.push({ partNumber: part.partNumber, eTag });
+          partsMap.set(part.partNumber, eTag);
         }
 
-        completedRooms.push({ roomId: roomUpload.roomId, parts: uploadedParts });
-      }
+        this.uploadStatusText.set(
+          this.i18n.isRtl()
+            ? `جاري تأكيد حفظ ${roomUpload.roomLabel}...`
+            : `Confirming upload for ${roomUpload.roomLabel}...`
+        );
 
-      this.uploadStatusText.set(this.i18n.isRtl() ? 'جاري تأكيد اكتمال الرفع...' : 'Finalizing multipart upload...');
-      await firstValueFrom(this.scansService.completeUpload(created.scanId, { rooms: completedRooms }));
+        const acknowledgedScan = await firstValueFrom(
+          this.scansService.completeUpload(created.scanId, {
+            rooms: [{ roomId: roomUpload.roomId, parts: uploadedParts }]
+          })
+        );
+
+        this.scan.set(acknowledgedScan);
+        this.syncAcknowledgedRooms(acknowledgedScan);
+        const ackCount = this.acknowledgedRoomIds().size;
+        this.uploadStatusText.set(
+          this.i18n.isRtl()
+            ? `تم حفظ ${roomUpload.roomLabel} (${ackCount}/${created.clips.length})`
+            : `Saved ${roomUpload.roomLabel} (${ackCount}/${created.clips.length})`
+        );
+      }
 
       this.isUploadingScan.set(false);
       this.showCreateModal.set(false);
@@ -403,6 +501,9 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
       const msg = extractApiErrorMessage(err, err?.message || 'فشل رفع الفيديو إلى R2.');
       this.uploadStatusText.set(msg);
       this.actionMessage.set({ type: 'error', text: msg });
+      if (createdScanId && this.scan()?.id !== createdScanId) {
+        this.loadScan(createdScanId, propertyId);
+      }
     }
   }
 
@@ -412,26 +513,48 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
     this.loadScan(id);
   }
 
-  loadScan(scanId: string): void {
+  loadScan(scanId: string, expectedPropertyId?: string): void {
     if (!scanId) return;
+    const reqSeq = ++this.scanRequestSeq;
     this.isLoadingScan.set(true);
     this.searchScanIdInput = scanId;
 
     this.scansService.getScan(scanId).subscribe({
       next: (scanData) => {
-        this.scan.set(scanData);
+        if (reqSeq !== this.scanRequestSeq) return;
         this.isLoadingScan.set(false);
+
+        if (expectedPropertyId && scanData.propertyId !== expectedPropertyId) {
+          this.actionMessage.set({
+            type: 'error',
+            text: this.i18n.isRtl()
+              ? 'معرف الجلسة لا يتطابق مع العقار المحدد.'
+              : 'Scan does not belong to the selected property.'
+          });
+          return;
+        }
+
+        this.scan.set(scanData);
+        this.syncAcknowledgedRooms(scanData);
+        this.roomsNeedingReselection.set(new Set());
+        this.resumeSelectedFiles.set({});
+        this.resumeErrorByRoom.set({});
 
         if (scanData.propertyId && scanData.propertyId !== this.selectedPropertyId()) {
           this.selectedPropertyId.set(scanData.propertyId);
-          this.loadPropertyScans(scanData.propertyId);
+          this.loadPropertyScans(scanData.propertyId, undefined, true);
         }
 
         if (scanData.propertyId) {
           this.loadShareLinks(scanData.propertyId);
         }
+
+        if (normalizeScanJobStatus(scanData.status) === 'Uploading') {
+          void this.reconcileUncertainRooms(scanData);
+        }
       },
       error: (err) => {
+        if (reqSeq !== this.scanRequestSeq) return;
         this.isLoadingScan.set(false);
         this.actionMessage.set({
           type: 'error',
@@ -439,6 +562,258 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
         });
       }
     });
+  }
+
+  private syncAcknowledgedRooms(scanData: ScanJobDto): void {
+    const acked = new Set<string>();
+    for (const r of scanData.rooms || []) {
+      const st = normalizeScanRoomStatus(r.status);
+      if (st === 'Pending' || st === 'Processing' || st === 'Completed') {
+        acked.add(r.roomId);
+      }
+    }
+    this.acknowledgedRoomIds.set(acked);
+  }
+
+  isRoomAcknowledged(room: ScanRoomJobDto): boolean {
+    const st = normalizeScanRoomStatus(room.status);
+    return st === 'Pending' || st === 'Processing' || st === 'Completed' || this.acknowledgedRoomIds().has(room.roomId);
+  }
+
+  isWithinUploadCutoff(scanData: ScanJobDto | null = this.scan(), nowMs = Date.now()): boolean {
+    if (!scanData?.createdAt) return false;
+    const createdMs = new Date(scanData.createdAt).getTime();
+    if (!Number.isFinite(createdMs)) return false;
+    return nowMs < createdMs + UPLOAD_CUTOFF_MS;
+  }
+
+  isUploadResumptionEligible(scanData: ScanJobDto | null = this.scan(), nowMs = Date.now()): boolean {
+    return !!scanData && !scanData.rawClipsExpired && this.isWithinUploadCutoff(scanData, nowMs);
+  }
+
+  async reconcileUncertainRooms(scanData: ScanJobDto | null = this.scan()): Promise<void> {
+    if (!scanData) return;
+    const uploadingRooms = (scanData.rooms || []).filter(
+      (r) => normalizeScanRoomStatus(r.status) === 'Uploading'
+    );
+    if (uploadingRooms.length === 0) return;
+
+    for (const room of uploadingRooms) {
+      if (this.scan()?.id !== scanData.id) return;
+      await this.reconcileSingleRoom(room, scanData.id);
+    }
+  }
+
+  async reconcileSingleRoom(room: ScanRoomJobDto, scanId = this.scan()?.id): Promise<void> {
+    if (!scanId || normalizeScanRoomStatus(room.status) !== 'Uploading') return;
+    if (this.reconcilingRoomIds().has(room.roomId)) return;
+
+    this.reconcilingRoomIds.update((s) => {
+      const next = new Set(s);
+      next.add(room.roomId);
+      return next;
+    });
+
+    try {
+      const updated = await firstValueFrom(
+        this.scansService.completeUpload(scanId, {
+          rooms: [{ roomId: room.roomId, parts: [] }]
+        })
+      );
+      if (this.scan()?.id !== scanId) return;
+      this.scan.set(updated);
+      this.syncAcknowledgedRooms(updated);
+
+      const refreshedRoom = (updated.rooms || []).find((r) => r.roomId === room.roomId);
+      if (!refreshedRoom || normalizeScanRoomStatus(refreshedRoom.status) !== 'Uploading') {
+        this.roomsNeedingReselection.update((s) => {
+          const next = new Set(s);
+          next.delete(room.roomId);
+          return next;
+        });
+      } else {
+        this.roomsNeedingReselection.update((s) => {
+          const next = new Set(s);
+          next.add(room.roomId);
+          return next;
+        });
+      }
+    } catch {
+      if (this.scan()?.id !== scanId) return;
+      this.roomsNeedingReselection.update((s) => {
+        const next = new Set(s);
+        next.add(room.roomId);
+        return next;
+      });
+    } finally {
+      this.reconcilingRoomIds.update((s) => {
+        const next = new Set(s);
+        next.delete(room.roomId);
+        return next;
+      });
+    }
+  }
+
+  onResumeFileSelected(room: ScanRoomJobDto, event: Event): void {
+    const scanData = this.scan();
+    if (!scanData || normalizeScanRoomStatus(room.status) !== 'Uploading') return;
+    if (!this.isUploadResumptionEligible(scanData)) return;
+
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+
+    this.resumeErrorByRoom.update((map) => {
+      const next = { ...map };
+      delete next[room.roomId];
+      return next;
+    });
+
+    if (!file) {
+      this.resumeSelectedFiles.update((map) => {
+        const next = { ...map };
+        delete next[room.roomId];
+        return next;
+      });
+      return;
+    }
+
+    if (file.size !== room.rawSizeBytes) {
+      this.resumeSelectedFiles.update((map) => {
+        const next = { ...map };
+        delete next[room.roomId];
+        return next;
+      });
+      this.resumeErrorByRoom.update((map) => ({
+        ...map,
+        [room.roomId]: this.i18n.isRtl()
+          ? `حجم الملف المختار (${file.size}) لا يطابق الحجم المسجل للغرفة ${room.roomId} (${room.rawSizeBytes} بايت).`
+          : `Selected file size (${file.size} bytes) does not match ${room.roomId} (${room.rawSizeBytes} bytes).`
+      }));
+      return;
+    }
+
+    this.resumeSelectedFiles.update((map) => ({
+      ...map,
+      [room.roomId]: file
+    }));
+  }
+
+  async resumeRoomUpload(room: ScanRoomJobDto): Promise<void> {
+    const scanData = this.scan();
+    const file = this.resumeSelectedFiles()[room.roomId];
+    if (!scanData || !file || normalizeScanRoomStatus(room.status) !== 'Uploading') return;
+
+    if (!this.isUploadResumptionEligible(scanData)) {
+      this.resumeErrorByRoom.update((map) => ({
+        ...map,
+        [room.roomId]: this.i18n.isRtl()
+          ? 'انتهت مهلة استكمال الرفع (48 ساعة).'
+          : '48-hour upload resumption window has expired.'
+      }));
+      return;
+    }
+
+    if (file.size !== room.rawSizeBytes) {
+      this.resumeErrorByRoom.update((map) => ({
+        ...map,
+        [room.roomId]: this.i18n.isRtl()
+          ? `حجم الملف لا يطابق ${room.rawSizeBytes} بايت.`
+          : `File size does not match ${room.rawSizeBytes} bytes.`
+      }));
+      return;
+    }
+
+    this.isResumingRoomId.set(room.roomId);
+    this.resumeErrorByRoom.update((map) => {
+      const next = { ...map };
+      delete next[room.roomId];
+      return next;
+    });
+
+    try {
+      const key = `${scanData.id}:${room.roomId}`;
+      let partsMap = this.uploadedPartsByScanRoom.get(key);
+      if (!partsMap) {
+        partsMap = new Map<number, string>();
+        this.uploadedPartsByScanRoom.set(key, partsMap);
+      }
+
+      const partCount = Math.max(1, Math.ceil(room.rawSizeBytes / PART_SIZE_BYTES));
+      const missingPartNumbers: number[] = [];
+      for (let p = 1; p <= partCount; p++) {
+        if (!partsMap.has(p)) {
+          missingPartNumbers.push(p);
+        }
+      }
+
+      for (let i = 0; i < missingPartNumbers.length; i += MAX_REFRESH_PARTS_BATCH) {
+        const batch = missingPartNumbers.slice(i, i + MAX_REFRESH_PARTS_BATCH);
+        const refreshReq: RefreshMultipartPartsRequestDto = {
+          clips: [{ roomId: room.roomId, partNumbers: batch }]
+        };
+        const refreshed = await firstValueFrom(
+          this.scansService.refreshMultipartParts(scanData.id, refreshReq)
+        );
+        const clipResp = (refreshed.clips || []).find((c) => c.roomId === room.roomId);
+        if (!clipResp || !clipResp.uploadId) {
+          throw new Error(`Missing upload parts for room ${room.roomId}`);
+        }
+
+        for (const part of clipResp.parts) {
+          const start = (part.partNumber - 1) * PART_SIZE_BYTES;
+          const end = Math.min(file.size, start + PART_SIZE_BYTES);
+          const chunk = file.slice(start, end);
+
+          const putResp = await fetch(part.url, { method: 'PUT', body: chunk });
+          if (!putResp.ok) {
+            throw new Error(`R2 upload failed (${putResp.status})`);
+          }
+          const eTag = (putResp.headers.get('ETag') || putResp.headers.get('etag') || '').replace(/"/g, '');
+          if (!eTag) {
+            throw new Error('Missing ETag header from R2 response.');
+          }
+          partsMap.set(part.partNumber, eTag);
+        }
+      }
+
+      const sortedParts: PartETagDto[] = Array.from(partsMap.entries())
+        .sort(([a], [b]) => a - b)
+        .map(([partNumber, eTag]) => ({ partNumber, eTag }));
+
+      const ackScan = await firstValueFrom(
+        this.scansService.completeUpload(scanData.id, {
+          rooms: [{ roomId: room.roomId, parts: sortedParts }]
+        })
+      );
+
+      this.scan.set(ackScan);
+      this.syncAcknowledgedRooms(ackScan);
+      this.roomsNeedingReselection.update((s) => {
+        const next = new Set(s);
+        next.delete(room.roomId);
+        return next;
+      });
+      this.resumeSelectedFiles.update((map) => {
+        const next = { ...map };
+        delete next[room.roomId];
+        return next;
+      });
+      this.actionMessage.set({
+        type: 'success',
+        text: this.i18n.isRtl()
+          ? `تم استكمال رفع وتأكيد غرفة ${room.roomLabel || room.roomId} بنجاح.`
+          : `Resumed and confirmed upload for ${room.roomLabel || room.roomId}.`
+      });
+    } catch (err: any) {
+      const msg = extractApiErrorMessage(err, err?.message || 'فشل استكمال رفع الغرفة.');
+      this.resumeErrorByRoom.update((map) => ({
+        ...map,
+        [room.roomId]: msg
+      }));
+      this.actionMessage.set({ type: 'error', text: msg });
+    } finally {
+      this.isResumingRoomId.set(null);
+    }
   }
 
   refreshCurrentScan(silent = false): void {

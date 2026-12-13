@@ -18,7 +18,11 @@ export const roleGuard: CanActivateFn = (route: ActivatedRouteSnapshot) => {
     return true;
   }
 
-  // Not authorized for this role, redirect to dashboard home
+  if (currentUser.role === 'SuperAdmin') {
+    router.navigate(['/admin/tenants']);
+    return false;
+  }
+
   router.navigate(['/dashboard']);
   return false;
 };

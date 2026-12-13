@@ -1,9 +1,11 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { SidebarComponent } from './sidebar.component';
 import { HeaderComponent } from './header.component';
 import { I18nService } from '../core/services/i18n.service';
+import { AuthService } from '../core/services/auth.service';
+import { BrandingThemeService } from '../core/services/branding-theme.service';
 
 @Component({
   selector: 'app-layout',
@@ -52,5 +54,18 @@ import { I18nService } from '../core/services/i18n.service';
 })
 export class LayoutComponent {
   readonly i18n = inject(I18nService);
+  private readonly authService = inject(AuthService);
+  private readonly brandingTheme = inject(BrandingThemeService);
   readonly mobileMenuOpen = signal(false);
+
+  constructor() {
+    effect(() => {
+      const user = this.authService.currentUser();
+      if (!user || user.role === 'SuperAdmin') {
+        this.brandingTheme.resetToDefaults();
+      } else {
+        this.brandingTheme.load();
+      }
+    });
+  }
 }

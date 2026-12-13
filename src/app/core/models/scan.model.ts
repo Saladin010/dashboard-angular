@@ -222,13 +222,63 @@ export interface RoomUploadCompleteDto {
 }
 
 export interface CompleteUploadRequestDto {
-  rooms: RoomUploadCompleteDto[];
+  rooms?: RoomUploadCompleteDto[];
+  clips?: RoomUploadCompleteDto[];
+}
+
+export interface RefreshClipPartsRequestDto {
+  roomId: string;
+  partNumbers?: number[] | null;
+}
+
+export interface RefreshMultipartPartsRequestDto {
+  roomId?: string | null;
+  partNumbers?: number[] | null;
+  clips?: RefreshClipPartsRequestDto[] | null;
+}
+
+export interface RefreshedRoomPartsDto {
+  roomId: string;
+  uploadId: string;
+  parts: PresignedPartUrlDto[];
+}
+
+export interface RefreshMultipartPartsResponseDto {
+  scanId: string;
+  clips: RefreshedRoomPartsDto[];
+}
+
+export interface PropertyScansPageResult {
+  items: ScanJobDto[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  hasPublishedScan: boolean;
+  hasCompletedGlb: boolean;
+}
+
+export interface PropertyAssemblyStudioPageResult {
+  studio: PropertyAssemblyStudioDto;
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export function isGlbOutputKey(r2Key: string | null | undefined): boolean {
+  if (!r2Key || !r2Key.trim()) return false;
+  const clean = r2Key.trim().split(/[?#]/)[0];
+  return clean.toLowerCase().endsWith('.glb');
 }
 
 export interface RoomTransformDto {
   position: [number, number, number];
   rotationEulerDeg: [number, number, number];
   scale: number;
+  scaleAxes?: [number, number, number] | null;
+}
+
+export interface RoomMetricDimensions {
+  width: number;
+  depth: number;
+  height: number;
 }
 
 export interface RoomSpawnPoseDto {
@@ -260,6 +310,19 @@ export interface AssembledRoomDto {
   spawnPose?: RoomSpawnPoseDto | null;
   hotspots?: AssemblyHotspotDto[] | null;
   visible: boolean;
+  realWidthMeters?: number | null;
+  realDepthMeters?: number | null;
+  realHeightMeters?: number | null;
+}
+
+export interface StagedFurnitureItemDto {
+  instanceId: string;
+  furnitureAssetId: string;
+  roomInstanceId: string;
+  transform: RoomTransformDto;
+  label?: string | null;
+  dimensionsMeters?: RoomMetricDimensions | null;
+  signedModelUrl?: string | null;
 }
 
 export interface PropertyAssemblyDto {
@@ -269,6 +332,7 @@ export interface PropertyAssemblyDto {
   defaultInstanceId?: string | null;
   eyeHeightMeters: number;
   rooms: AssembledRoomDto[];
+  stagedFurniture?: StagedFurnitureItemDto[] | null;
   publishedAt?: string | null;
   updatedAt?: string | null;
   updatedBy?: string | null;
@@ -317,6 +381,9 @@ export interface SavePropertyAssemblyRoomRequest {
   spawnPose?: RoomSpawnPoseDto | null;
   hotspots: AssemblyHotspotDto[];
   visible: boolean;
+  realWidthMeters?: number | null;
+  realDepthMeters?: number | null;
+  realHeightMeters?: number | null;
 }
 
 export interface SavePropertyAssemblyRequest {
@@ -324,6 +391,7 @@ export interface SavePropertyAssemblyRequest {
   defaultInstanceId?: string | null;
   eyeHeightMeters: number;
   rooms: SavePropertyAssemblyRoomRequest[];
+  stagedFurniture?: StagedFurnitureItemDto[] | null;
 }
 
 export interface PublishPropertyAssemblyResultDto {

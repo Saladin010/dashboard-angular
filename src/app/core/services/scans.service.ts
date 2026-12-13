@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
+import { Observable, map } from 'rxjs';
 import { API_CONFIG } from '../config/api.config';
 import {
   ScanJobDto,
@@ -12,11 +12,19 @@ import {
   CreateScanRequestDto,
   CreateScanResponseDto,
   CompleteUploadRequestDto,
+  RefreshMultipartPartsRequestDto,
+  RefreshMultipartPartsResponseDto,
   PropertyAssemblyStudioDto,
+  PropertyAssemblyStudioPageResult,
   PropertyAssemblyDto,
   SavePropertyAssemblyRequest,
   PublishPropertyAssemblyResultDto
 } from '../models/scan.model';
+
+export interface AssemblyStudioPageOptions {
+  cursor?: string | null;
+  limit?: number;
+}
 
 @Injectable({
   providedIn: 'root'
@@ -69,9 +77,41 @@ export class ScansService {
     return this.http.post<PublishScanResultDto>(url, {});
   }
 
-  getPropertyAssemblyStudio(propertyId: string): Observable<PropertyAssemblyStudioDto> {
+  refreshMultipartParts(
+    scanId: string,
+    req?: RefreshMultipartPartsRequestDto
+  ): Observable<RefreshMultipartPartsResponseDto> {
+    const url = `${API_CONFIG.baseUrl}${API_CONFIG.endpoints.scans.get(scanId)}/multipart-parts`;
+    return this.http.post<RefreshMultipartPartsResponseDto>(url, req ?? {});
+  }
+
+  getPropertyAssemblyStudio(
+    propertyId: string,
+    options?: AssemblyStudioPageOptions
+  ): Observable<PropertyAssemblyStudioPageResult> {
     const url = `${API_CONFIG.baseUrl}${API_CONFIG.endpoints.properties.assembly(propertyId)}`;
-    return this.http.get<PropertyAssemblyStudioDto>(url);
+    const limit = options?.limit ?? 20;
+    let params = new HttpParams().set('limit', limit.toString());
+    if (options?.cursor) {
+      params = params.set('cursor', options.cursor);
+    }
+
+    return this.http.get<PropertyAssemblyStudioDto>(url, { params, observe: 'response' }).pipe(
+      map((response: HttpResponse<PropertyAssemblyStudioDto>) => {
+        const hasMoreHeader = response.headers.get('X-Has-More');
+        const nextCursorHeader = response.headers.get('X-Next-Cursor');
+        const hasMore = hasMoreHeader !== null
+          ? hasMoreHeader.trim().toLowerCase() === 'true'
+          : false;
+        const nextCursor = hasMore && nextCursorHeader ? nextCursorHeader : null;
+
+        return {
+          studio: response.body!,
+          nextCursor,
+          hasMore
+        };
+      })
+    );
   }
 
   savePropertyAssembly(propertyId: string, req: SavePropertyAssemblyRequest): Observable<PropertyAssemblyDto> {
@@ -79,8 +119,12 @@ export class ScansService {
     return this.http.put<PropertyAssemblyDto>(url, req);
   }
 
-  publishPropertyAssembly(propertyId: string): Observable<PublishPropertyAssemblyResultDto> {
+  publishPropertyAssembly(
+    propertyId: string,
+    expectedVersion?: number
+  ): Observable<PublishPropertyAssemblyResultDto> {
     const url = `${API_CONFIG.baseUrl}${API_CONFIG.endpoints.properties.publishAssembly(propertyId)}`;
-    return this.http.post<PublishPropertyAssemblyResultDto>(url, {});
+    const body = expectedVersion !== undefined ? { expectedVersion } : {};
+    return this.http.post<PublishPropertyAssemblyResultDto>(url, body);
   }
 }

@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
+import { Observable, map } from 'rxjs';
 import { API_CONFIG } from '../config/api.config';
 import { PaginatedResponse } from '../models/common.model';
 import {
@@ -10,7 +10,13 @@ import {
   UpdatePropertyRequestDto,
   ShareLinkDto
 } from '../models/property.model';
-import { ScanJobDto } from '../models/scan.model';
+import {
+  PropertyScansPageResult,
+  ScanJobDto,
+  isGlbOutputKey,
+  normalizeScanJobStatus,
+  normalizeScanRoomStatus
+} from '../models/scan.model';
 
 export interface PropertyFilterParams {
   search?: string;
@@ -19,6 +25,11 @@ export interface PropertyFilterParams {
   listingType?: string;
   page?: number;
   pageSize?: number;
+}
+
+export interface PropertyScansPageOptions {
+  cursor?: string | null;
+  limit?: number;
 }
 
 @Injectable({
@@ -57,9 +68,53 @@ export class PropertiesService {
     return this.http.put<PropertyInternalDto>(url, dto);
   }
 
-  getPropertyScans(propertyId: string): Observable<ScanJobDto[]> {
+  getPropertyScans(
+    propertyId: string,
+    options?: PropertyScansPageOptions
+  ): Observable<PropertyScansPageResult> {
     const url = `${API_CONFIG.baseUrl}${API_CONFIG.endpoints.properties.scans(propertyId)}`;
-    return this.http.get<ScanJobDto[]>(url);
+    const limit = options?.limit ?? 20;
+    let params = new HttpParams().set('limit', limit.toString());
+    if (options?.cursor) {
+      params = params.set('cursor', options.cursor);
+    }
+
+    return this.http.get<ScanJobDto[]>(url, { params, observe: 'response' }).pipe(
+      map((response: HttpResponse<ScanJobDto[]>) => {
+        const items = response.body ?? [];
+        const hasMoreHeader = response.headers.get('X-Has-More');
+        const nextCursorHeader = response.headers.get('X-Next-Cursor');
+        const hasPublishedHeader = response.headers.get('X-Has-Published-Scan');
+        const hasCompletedGlbHeader = response.headers.get('X-Has-Completed-Glb');
+
+        const hasMore = hasMoreHeader !== null
+          ? hasMoreHeader.trim().toLowerCase() === 'true'
+          : false;
+        const nextCursor = hasMore && nextCursorHeader ? nextCursorHeader : null;
+
+        const hasPublishedScan = hasPublishedHeader !== null
+          ? hasPublishedHeader.trim().toLowerCase() === 'true'
+          : items.some((s) => normalizeScanJobStatus(s.status) === 'Published');
+
+        const hasCompletedGlb = hasCompletedGlbHeader !== null
+          ? hasCompletedGlbHeader.trim().toLowerCase() === 'true'
+          : items.some(
+              (s) =>
+                normalizeScanJobStatus(s.status) !== 'Archived' &&
+                (s.rooms || []).some(
+                  (r) => normalizeScanRoomStatus(r.status) === 'Completed' && isGlbOutputKey(r.outputR2Key)
+                )
+            );
+
+        return {
+          items,
+          nextCursor,
+          hasMore,
+          hasPublishedScan,
+          hasCompletedGlb
+        };
+      })
+    );
   }
 
   getShareLinks(propertyId: string): Observable<ShareLinkDto[]> {

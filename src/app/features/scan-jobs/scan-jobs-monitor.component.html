@@ -99,12 +99,22 @@
             type="button"
             class="session-chip"
             [class.active]="scan()?.id === sc.id"
-            (click)="loadScan(sc.id)"
+            (click)="loadScan(sc.id, selectedPropertyId() || undefined)"
           >
             <span class="chip-dot" [ngClass]="st.class"></span>
             <span class="chip-title">{{ i18n.isRtl() ? 'جلسة #' + (idx + 1) : 'Scan #' + (idx + 1) }}</span>
             <span class="chip-status">{{ i18n.isRtl() ? st.labelAr : st.labelEn }}</span>
             <span class="chip-date mono">{{ formatShortDate(sc.createdAt) }}</span>
+          </button>
+        }
+        @if (scansHasMore()) {
+          <button
+            type="button"
+            class="session-chip load-older-btn"
+            (click)="loadOlderPropertyScans()"
+            [disabled]="isLoadingOlderScans()"
+          >
+            {{ isLoadingOlderScans() ? (i18n.isRtl() ? 'جاري التحميل...' : 'Loading...') : (i18n.isRtl() ? 'تحميل جلسات أقدم' : 'Load older') }}
           </button>
         }
       </div>
@@ -177,6 +187,9 @@
 
       <div class="pipeline-primary-cta">
         @if (statusStr === 'Published') {
+          <button type="button" class="btn-atelier btn-surface" (click)="openPreview()">
+            {{ i18n.isRtl() ? 'معاينة' : 'Preview' }}
+          </button>
           <a [routerLink]="['/studio', scan()!.id]" class="btn-atelier btn-surface">
             <span>📐</span>
             <span>{{ i18n.isRtl() ? 'تعديل في الاستوديو' : 'Open Studio' }}</span>
@@ -195,6 +208,9 @@
             </span>
           </button>
         } @else if (statusStr === 'ReadyForReview' || canPublish()) {
+          <button type="button" class="btn-atelier btn-surface" (click)="openPreview()">
+            {{ i18n.isRtl() ? 'معاينة' : 'Preview' }}
+          </button>
           <a [routerLink]="['/studio', scan()!.id]" class="btn-atelier btn-surface">
             <span>📐</span>
             <span>{{ i18n.isRtl() ? 'ضبط في الاستوديو 3D' : 'Edit in 3D Studio' }}</span>
@@ -317,6 +333,67 @@
 
                 @if (room.errorMessage) {
                   <div class="room-error-note">⚠️ {{ room.errorMessage }}</div>
+                }
+
+                @if (rStatus === 'Uploading') {
+                  <div class="room-resume-box">
+                    @if (reconcilingRoomIds().has(room.roomId)) {
+                      <div class="room-step-desc">
+                        {{ i18n.isRtl() ? 'جاري التحقق من اكتمال الرفع في التخزين...' : 'Checking storage completion...' }}
+                      </div>
+                    } @else if (!isUploadResumptionEligible(scan())) {
+                      <div class="room-error-note">
+                        {{ i18n.isRtl() ? 'انتهت مهلة استكمال الرفع (48 ساعة) لهذا المسح.' : '48-hour upload resumption window has expired.' }}
+                      </div>
+                      <button
+                        type="button"
+                        class="btn-atelier btn-sm btn-surface"
+                        (click)="reconcileSingleRoom(room)"
+                      >
+                        {{ i18n.isRtl() ? 'إعادة التحقق من التخزين' : 'Verify Storage Metadata' }}
+                      </button>
+                    } @else {
+                      <div class="room-step-desc mono">
+                        {{ i18n.isRtl()
+                          ? 'أعد اختيار ملف الفيديو المطابق (' + room.roomId + ' • ' + room.rawSizeBytes + ' بايت)'
+                          : 'Reselect matching clip (' + room.roomId + ' • ' + room.rawSizeBytes + ' bytes)' }}
+                      </div>
+                      <input
+                        type="file"
+                        accept="video/*,.mp4,.mov,.webm"
+                        class="atelier-input file-input"
+                        [attr.data-room-id]="room.roomId"
+                        (change)="onResumeFileSelected(room, $event)"
+                        [disabled]="isResumingRoomId() === room.roomId"
+                      />
+                      @if (resumeSelectedFiles()[room.roomId]; as matchedFile) {
+                        <span class="file-meta mono">{{ matchedFile.name }} ({{ matchedFile.size }} bytes)</span>
+                      }
+                      @if (resumeErrorByRoom()[room.roomId]; as resumeErr) {
+                        <div class="room-error-note">⚠️ {{ resumeErr }}</div>
+                      }
+                      <div class="share-item-actions">
+                        <button
+                          type="button"
+                          class="btn-atelier btn-sm btn-accent"
+                          [disabled]="!resumeSelectedFiles()[room.roomId] || isResumingRoomId() === room.roomId"
+                          (click)="resumeRoomUpload(room)"
+                        >
+                          {{ isResumingRoomId() === room.roomId
+                            ? (i18n.isRtl() ? 'جاري الاستكمال...' : 'Resuming...')
+                            : (i18n.isRtl() ? 'استكمال رفع الغرفة' : 'Resume Upload') }}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn-atelier btn-sm btn-surface"
+                          [disabled]="isResumingRoomId() === room.roomId"
+                          (click)="reconcileSingleRoom(room)"
+                        >
+                          {{ i18n.isRtl() ? 'التحقق من التخزين' : 'Verify Storage' }}
+                        </button>
+                      </div>
+                    }
+                  </div>
                 }
               </article>
             }

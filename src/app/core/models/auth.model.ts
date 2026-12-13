@@ -1,10 +1,12 @@
 import { PaginatedResponse } from './common.model';
 
+export type UserRole = 'SuperAdmin' | 'Admin' | 'Agent';
+
 export interface UserDto {
   id: string;
   email: string;
   fullName: string;
-  role: 'Admin' | 'Agent';
+  role: UserRole | string;
   officePhone?: string | null;
   isActive: boolean;
   createdAt: string;
@@ -20,6 +22,7 @@ export interface AuthResultDto {
   refreshToken: string;
   tokenType?: string;
   expiresIn: number;
+  role?: UserRole | string;
   user: UserDto;
 }
 

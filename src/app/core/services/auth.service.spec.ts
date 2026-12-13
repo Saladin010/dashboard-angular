@@ -1,3 +1,4 @@
+import { firstValueFrom } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
@@ -33,7 +34,7 @@ describe('AuthService', () => {
     expect(service.currentUser()).toBeNull();
   });
 
-  it('should store tokens and update signals on successful login', () => {
+  it('should store tokens and update signals on successful login', async () => {
     const mockAuthResult: AuthResultDto = {
       accessToken: 'test-access-token',
       refreshToken: 'test-refresh-token',
@@ -49,7 +50,7 @@ describe('AuthService', () => {
       }
     };
 
-    service.login({ email: 'agent@test.local', password: 'Password123!' }).subscribe((res) => {
+    const result = firstValueFrom(service.login({ email: 'agent@test.local', password: 'Password123!' })).then((res) => {
       expect(res.accessToken).toBe('test-access-token');
       expect(service.isAuthenticated()).toBe(true);
       expect(service.isAgent()).toBe(true);
@@ -60,5 +61,20 @@ describe('AuthService', () => {
     const req = httpTesting.expectOne(`${API_CONFIG.baseUrl}${API_CONFIG.endpoints.auth.login}`);
     expect(req.request.method).toBe('POST');
     req.flush(mockAuthResult);
+    await result;
+    const session = service.snapshot()!;
+    expect(session.sessionId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(localStorage.length).toBe(1);
+    const other = { ...session, sessionId: crypto.randomUUID(), accessToken: 'newer' };
+    localStorage.setItem('realestate3d_session', JSON.stringify(other));
+    window.dispatchEvent(new StorageEvent('storage'));
+    await expectAsync(firstValueFrom(service.refreshToken(session))).toBeRejected();
+    expect(service.getAccessToken()).toBe('newer');
+  });
+
+  it('ignores legacy credentials without a session identity', () => {
+    localStorage.setItem('realestate3d_access_token', 'legacy');
+    localStorage.setItem('realestate3d_refresh_token', 'legacy');
+    expect(service.snapshot()).toBeNull();
   });
 });

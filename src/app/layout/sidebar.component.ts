@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { I18nService } from '../core/services/i18n.service';
 import { AuthService } from '../core/services/auth.service';
+import { BrandingThemeService } from '../core/services/branding-theme.service';
 
 @Component({
   selector: 'app-sidebar',
@@ -15,9 +16,19 @@ import { AuthService } from '../core/services/auth.service';
     <aside class="sidebar" [class.mobile-open]="mobileOpen()">
       <div class="sidebar-header">
         <div class="brand">
-          <div class="brand-icon">3D</div>
+          @if (!authService.isSuperAdmin() && brandingTheme.branding()?.logoUrl; as logoUrl) {
+            <img [src]="logoUrl" alt="Office logo" class="brand-logo-img" />
+          } @else {
+            <div class="brand-icon">3D</div>
+          }
           <div class="brand-text">
-            <h2>{{ i18n.t('app.title') }}</h2>
+            <h2>
+              {{
+                !authService.isSuperAdmin()
+                  ? (brandingTheme.branding()?.displayName || brandingTheme.branding()?.defaultContactName || i18n.t('app.title'))
+                  : i18n.t('app.title')
+              }}
+            </h2>
             <span>{{ i18n.t('app.subtitle') }}</span>
           </div>
         </div>
@@ -25,57 +36,99 @@ import { AuthService } from '../core/services/auth.service';
       </div>
 
       <nav class="sidebar-nav">
-        <a
-          routerLink="/dashboard"
-          routerLinkActive="active"
-          [routerLinkActiveOptions]="{ exact: true }"
-          class="nav-link"
-          (click)="closeMenu.emit()"
-        >
-          <span class="nav-item-icon">📊</span>
-          <span class="nav-item-label">{{ i18n.t('app.dashboard') }}</span>
-        </a>
-
-        <a
-          routerLink="/properties"
-          routerLinkActive="active"
-          class="nav-link"
-          (click)="closeMenu.emit()"
-        >
-          <span class="nav-item-icon">🏢</span>
-          <span class="nav-item-label">{{ i18n.t('app.properties') }}</span>
-        </a>
-
-        <a
-          routerLink="/scans"
-          routerLinkActive="active"
-          class="nav-link"
-          (click)="closeMenu.emit()"
-        >
-          <span class="nav-item-icon">📸</span>
-          <span class="nav-item-label">{{ i18n.t('app.scans') }}</span>
-        </a>
-
-        <a
-          routerLink="/studio"
-          routerLinkActive="active"
-          class="nav-link"
-          (click)="closeMenu.emit()"
-        >
-          <span class="nav-item-icon">🎮</span>
-          <span class="nav-item-label">{{ i18n.t('scans.studio') }}</span>
-        </a>
-
-        @if (authService.isAdmin()) {
+        @if (authService.isSuperAdmin()) {
           <a
-            routerLink="/agents"
+            routerLink="/admin/tenants"
             routerLinkActive="active"
             class="nav-link"
             (click)="closeMenu.emit()"
           >
-            <span class="nav-item-icon">👥</span>
-            <span class="nav-item-label">{{ i18n.t('app.users') }}</span>
+            <span class="nav-item-icon">🏢</span>
+            <span class="nav-item-label">{{ i18n.t('app.tenants') }}</span>
           </a>
+
+          <a
+            routerLink="/admin/furniture"
+            routerLinkActive="active"
+            class="nav-link"
+            (click)="closeMenu.emit()"
+          >
+            <span class="nav-item-icon">🛋️</span>
+            <span class="nav-item-label">{{ i18n.t('app.sharedFurniture') }}</span>
+          </a>
+        } @else {
+          <a
+            routerLink="/dashboard"
+            routerLinkActive="active"
+            [routerLinkActiveOptions]="{ exact: true }"
+            class="nav-link"
+            (click)="closeMenu.emit()"
+          >
+            <span class="nav-item-icon">📊</span>
+            <span class="nav-item-label">{{ i18n.t('app.dashboard') }}</span>
+          </a>
+
+          <a
+            routerLink="/properties"
+            routerLinkActive="active"
+            class="nav-link"
+            (click)="closeMenu.emit()"
+          >
+            <span class="nav-item-icon">🏢</span>
+            <span class="nav-item-label">{{ i18n.t('app.properties') }}</span>
+          </a>
+
+          <a
+            routerLink="/scans"
+            routerLinkActive="active"
+            class="nav-link"
+            (click)="closeMenu.emit()"
+          >
+            <span class="nav-item-icon">📸</span>
+            <span class="nav-item-label">{{ i18n.t('app.scans') }}</span>
+          </a>
+
+          <a
+            routerLink="/studio"
+            routerLinkActive="active"
+            class="nav-link"
+            (click)="closeMenu.emit()"
+          >
+            <span class="nav-item-icon">🎮</span>
+            <span class="nav-item-label">{{ i18n.t('scans.studio') }}</span>
+          </a>
+
+          <a
+            routerLink="/furniture"
+            routerLinkActive="active"
+            class="nav-link"
+            (click)="closeMenu.emit()"
+          >
+            <span class="nav-item-icon">🛋️</span>
+            <span class="nav-item-label">{{ i18n.t('app.furniture') }}</span>
+          </a>
+
+          @if (authService.isAdmin()) {
+            <a
+              routerLink="/agents"
+              routerLinkActive="active"
+              class="nav-link"
+              (click)="closeMenu.emit()"
+            >
+              <span class="nav-item-icon">👥</span>
+              <span class="nav-item-label">{{ i18n.t('app.users') }}</span>
+            </a>
+
+            <a
+              routerLink="/settings/branding"
+              routerLinkActive="active"
+              class="nav-link"
+              (click)="closeMenu.emit()"
+            >
+              <span class="nav-item-icon">🎨</span>
+              <span class="nav-item-label">{{ i18n.t('app.branding') }}</span>
+            </a>
+          }
         }
       </nav>
 
@@ -87,7 +140,11 @@ import { AuthService } from '../core/services/auth.service';
           <div class="user-details">
             <span class="user-name">{{ authService.currentUser()?.fullName }}</span>
             <span class="user-role-badge">
-              {{ authService.isAdmin() ? i18n.t('app.admin') : i18n.t('app.agent') }}
+              {{
+                authService.isSuperAdmin()
+                  ? i18n.t('app.superAdmin')
+                  : (authService.isAdmin() ? i18n.t('app.admin') : i18n.t('app.agent'))
+              }}
             </span>
           </div>
         </div>
@@ -141,14 +198,24 @@ import { AuthService } from '../core/services/auth.service';
         .brand-icon {
           width: 40px;
           height: 40px;
-          background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-          color: #ffffff;
+          background: linear-gradient(135deg, var(--primary, #10b981) 0%, var(--primary-hover, #059669) 100%);
+          color: var(--brand-primary-contrast, #ffffff);
           border-radius: 0.5rem;
           display: flex;
           align-items: center;
           justify-content: center;
           font-weight: 800;
           font-size: 1.125rem;
+          flex-shrink: 0;
+        }
+
+        .brand-logo-img {
+          width: 40px;
+          height: 40px;
+          border-radius: 0.5rem;
+          object-fit: cover;
+          border: 1px solid var(--border-color, #334155);
+          background: #0f172a;
           flex-shrink: 0;
         }
 
@@ -204,7 +271,8 @@ import { AuthService } from '../core/services/auth.service';
 
         &.active {
           background-color: rgba(16, 185, 129, 0.15);
-          color: #34d399;
+          border-inline-start: 3px solid var(--primary, #10b981);
+          color: var(--brand-accent, #34d399);
           font-weight: 700;
         }
       }
@@ -311,6 +379,7 @@ import { AuthService } from '../core/services/auth.service';
 export class SidebarComponent {
   readonly i18n = inject(I18nService);
   readonly authService = inject(AuthService);
+  readonly brandingTheme = inject(BrandingThemeService);
   readonly mobileOpen = input(false);
   readonly closeMenu = output<void>();
 

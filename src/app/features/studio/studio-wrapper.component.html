@@ -79,6 +79,18 @@
               <span>🚀 نشر الجولة 3D</span>
             }
           </button>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            data-testid="save-publish-copy-btn"
+            [disabled]="saving() || publishing() || loading() || !propertyId() || !hasVisibleAssemblyRoom()"
+            (click)="savePublishAndCopyLink()">
+            @if (publishing()) {
+              <span>جاري الحفظ والنشر...</span>
+            } @else {
+              <span>🔗 حفظ ونشر ونسخ الرابط</span>
+            }
+          </button>
         } @else if (studioMode() === 'legacy') {
           <button
             type="button"
@@ -97,17 +109,48 @@
 
     <!-- Conflict Warning Banner (Optimistic Concurrency 409) -->
     @if (conflictError()) {
-      <div class="conflict-alert" role="alert">
+      <div class="conflict-alert" role="alert" data-testid="conflict-banner">
         <div class="conflict-content">
           <span class="alert-icon">⚠️</span>
           <div class="alert-text">
             <strong>تعارض في الحفظ (409 Conflict):</strong>
             <p>{{ conflictError() }}</p>
+            @if (studioMode() === 'assembly' && isDirty()) {
+              <p class="conflict-overwrite-warn">
+                تنبيه: اختيار "تحديث الإصدار وحفظ تعديلاتي" سيستبدل التعديلات الأحدث على الخادم بتعديلاتك المحلية الحالية.
+              </p>
+            }
           </div>
         </div>
-        <button type="button" class="btn btn-warning btn-sm" (click)="reloadLatestVersion()">
-          🔄 إعادة تحميل أحدث نسخة
-        </button>
+        <div class="conflict-actions">
+          @if (studioMode() === 'assembly' && isDirty()) {
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              data-testid="conflict-refresh-save-btn"
+              [disabled]="conflictActionInFlight()"
+              (click)="refreshVersionAndSaveEdits()">
+              {{ conflictActionInFlight() ? 'جاري التحديث...' : 'تحديث الإصدار وحفظ تعديلاتي' }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-warning btn-sm"
+              data-testid="conflict-discard-reload-btn"
+              [disabled]="conflictActionInFlight()"
+              (click)="reloadLatestVersion()">
+              تجاهل تعديلاتي وتحميل أحدث نسخة
+            </button>
+          } @else {
+            <button
+              type="button"
+              class="btn btn-warning btn-sm"
+              data-testid="conflict-reload-only-btn"
+              [disabled]="conflictActionInFlight()"
+              (click)="reloadLatestVersion()">
+              🔄 إعادة تحميل أحدث نسخة
+            </button>
+          }
+        </div>
       </div>
     }
 
@@ -120,6 +163,45 @@
     @if (publishSuccess()) {
       <div class="toast-success">
         🚀 {{ publishSuccess() }}
+      </div>
+    }
+
+    @if (linkCopiedToast(); as copiedUrl) {
+      <div class="toast-success" data-testid="link-copied-toast">
+        ✓ تم نسخ رابط الجولة العامة: <span dir="ltr">{{ copiedUrl }}</span>
+      </div>
+    }
+
+    @if (manualCopyUrl(); as copyUrl) {
+      <div class="toast-info manual-copy-box" data-testid="manual-copy-fallback">
+        <span>تعذر النسخ التلقائي للحافظة. يمكنك نسخ الرابط يدوياً:</span>
+        <input
+          type="text"
+          readonly
+          dir="ltr"
+          class="input-control input-sm manual-copy-input"
+          [value]="copyUrl"
+          (click)="$any($event.target).select()" />
+      </div>
+    }
+
+    @if (shareCopyError(); as copyErr) {
+      <div class="toast-error share-copy-alert" data-testid="share-copy-error">
+        <span>⚠️ {{ copyErr }}</span>
+        <button
+          type="button"
+          class="btn btn-outline btn-xs"
+          data-testid="retry-copy-link-btn"
+          [disabled]="publishing()"
+          (click)="retryCopyShareLink()">
+          🔁 إعادة محاولة نسخ الرابط
+        </button>
+      </div>
+    }
+
+    @if (doorwayGapWarning(); as gapWarn) {
+      <div class="toast-info" data-testid="doorway-gap-warning">
+        ⚠️ {{ gapWarn }}
       </div>
     }
 
@@ -177,6 +259,14 @@
             (click)="setGizmoMode('none')">
             ⌖ اختيار (Select)
           </button>
+          <button
+            type="button"
+            class="gizmo-btn"
+            data-testid="topdown-toggle-btn"
+            [class.active]="topDownMode()"
+            (click)="toggleTopDownMode()">
+            🗺️ وضع المخطط العلوي 2D (Top-Down)
+          </button>
         </div>
 
         @if (assemblyLoadProgress(); as prog) {
@@ -186,7 +276,14 @@
         }
       }
 
+      <button type="button" class="btn btn-secondary" (click)="previewOpen.set(!previewOpen())">
+        {{ previewOpen() ? 'العودة للمحرر' : 'معاينة الجولة' }}
+      </button>
+      @if (previewOpen()) {
+        <iframe #viewerFrame [src]="previewUrl()" class="editor-iframe" title="Tour preview" allow="fullscreen"></iframe>
+      }
       <iframe
+        [style.display]="previewOpen() ? 'none' : null"
         #editorFrame
         [src]="editorSafeUrl()"
         class="editor-iframe"
@@ -215,6 +312,44 @@
           <a routerLink="/properties" class="btn btn-outline btn-sm w-full">الانتقال إلى إدارة العقارات</a>
         </section>
       } @else if (studioMode() === 'assembly') {
+        <!-- 3-Tab Assembly Navigation -->
+        <div class="studio-tabs-bar" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            class="studio-tab-btn"
+            data-testid="studio-tab-rooms"
+            [class.active]="activeStudioTab() === 'rooms'"
+            (click)="switchStudioTab('rooms')"
+          >
+            🏠 {{ i18n.t('studio.tabs.rooms') }}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="studio-tab-btn"
+            data-testid="studio-tab-doors"
+            [class.active]="activeStudioTab() === 'doors'"
+            (click)="switchStudioTab('doors')"
+          >
+            🚪 {{ i18n.t('studio.tabs.doors') }}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="studio-tab-btn"
+            data-testid="studio-tab-furniture"
+            [class.active]="activeStudioTab() === 'furniture'"
+            (click)="switchStudioTab('furniture')"
+          >
+            🛋️ {{ i18n.t('studio.tabs.furniture') }}
+            @if (stagedFurniture().length > 0) {
+              <span class="tab-count">{{ stagedFurniture().length }}</span>
+            }
+          </button>
+        </div>
+
+        <div [hidden]="activeStudioTab() !== 'rooms'" class="tab-panel-stack">
         <!-- 1. Cross-Session Room Picker -->
         <section class="sidebar-section">
           <h3 class="section-title">1. منتقي الغرف عبر جلسات المسح</h3>
@@ -273,6 +408,16 @@
               <div class="empty-state">لا توجد جلسات مسح مسجلة لهذا العقار بعد</div>
             }
           </div>
+
+          @if (sessionsHasMore()) {
+            <button
+              type="button"
+              class="btn btn-outline btn-xs w-full load-older-sessions-btn"
+              [disabled]="loadingOlderSessions()"
+              (click)="loadOlderAssemblySessions()">
+              {{ loadingOlderSessions() ? 'جاري تحميل جلسات أقدم...' : 'تحميل جلسات مسح أقدم' }}
+            </button>
+          }
         </section>
 
         <!-- 2. Assembled Apartment Hierarchy -->
@@ -339,17 +484,38 @@
         </section>
 
         @if (activeAssemblyRoom(); as activeRoom) {
-          <!-- 3. Active Room Transform & Floor Alignment -->
+          <!-- 3. Active Room Metric Inspector, Transform & Floor Alignment -->
           <section class="sidebar-section">
             <div class="section-header-row">
-              <h3 class="section-title">3. التحويل والمحاذاة: {{ activeRoom.displayLabel }}</h3>
+              <h3 class="section-title">3. التحويل والمقياس المتري: {{ activeRoom.displayLabel }}</h3>
             </div>
+
+            <app-room-metric-inspector
+              [instanceId]="activeRoom.instanceId"
+              [dimensions]="activeRoomDimensions()"
+              [totalRooms]="assembledRooms().length"
+              [busy]="bridgeBusy()"
+              (applyMetricScale)="onApplyMetricScale($event)"
+              (alignSelectedFloor)="onAlignSelectedFloor($event)"
+              (alignAllFloors)="onAlignAllFloors()">
+            </app-room-metric-inspector>
+
+            <app-room-dock-panel
+              [activeInstanceId]="activeRoom.instanceId"
+              [activeYawDeg]="activeRoom.transform.rotationEulerDeg[1] || 0"
+              [rooms]="dockTargetOptions()"
+              [serverNonOrthogonalWarning]="dockNonOrthogonalWarning()"
+              [busy]="bridgeBusy()"
+              (dockRoom)="onDockRoom($event)"
+              (snapYaw)="onSnapRoomYaw($event)">
+            </app-room-dock-panel>
 
             <div class="transform-grid">
               <div class="num-field">
                 <label>Position X (م)</label>
                 <input
                   type="number"
+                  dir="ltr"
                   step="0.05"
                   class="input-control input-sm"
                   [ngModel]="activeRoom.transform.position[0]"
@@ -359,6 +525,7 @@
                 <label>Position Y (م)</label>
                 <input
                   type="number"
+                  dir="ltr"
                   step="0.05"
                   class="input-control input-sm"
                   [ngModel]="activeRoom.transform.position[1]"
@@ -368,6 +535,7 @@
                 <label>Position Z (م)</label>
                 <input
                   type="number"
+                  dir="ltr"
                   step="0.05"
                   class="input-control input-sm"
                   [ngModel]="activeRoom.transform.position[2]"
@@ -377,6 +545,7 @@
                 <label>Scale (المقياس)</label>
                 <input
                   type="number"
+                  dir="ltr"
                   min="0.05"
                   max="20"
                   step="0.02"
@@ -452,31 +621,35 @@
             <div class="sliders-grid">
               <div class="slider-group">
                 <div class="slider-label"><span>X الأدنى:</span><span class="slider-val">{{ cropMinX() }}m</span></div>
-                <input type="range" min="-20" max="0" step="0.1" [ngModel]="cropMinX()" (ngModelChange)="cropMinX.set($event); onCropBoxChange()" class="range-input" />
+                <input type="range" min="-20" max="0" step="0.1" [ngModel]="cropMinX()" (ngModelChange)="cropMinX.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="range-input" />
               </div>
               <div class="slider-group">
                 <div class="slider-label"><span>X الأقصى:</span><span class="slider-val">{{ cropMaxX() }}m</span></div>
-                <input type="range" min="0" max="20" step="0.1" [ngModel]="cropMaxX()" (ngModelChange)="cropMaxX.set($event); onCropBoxChange()" class="range-input" />
+                <input type="range" min="0" max="20" step="0.1" [ngModel]="cropMaxX()" (ngModelChange)="cropMaxX.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="range-input" />
               </div>
               <div class="slider-group">
                 <div class="slider-label"><span>Y الأدنى:</span><span class="slider-val">{{ cropMinY() }}m</span></div>
-                <input type="range" min="-10" max="0" step="0.1" [ngModel]="cropMinY()" (ngModelChange)="cropMinY.set($event); onCropBoxChange()" class="range-input" />
+                <input type="range" min="-10" max="0" step="0.1" [ngModel]="cropMinY()" (ngModelChange)="cropMinY.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="range-input" />
               </div>
               <div class="slider-group">
                 <div class="slider-label"><span>Y الأقصى:</span><span class="slider-val">{{ cropMaxY() }}m</span></div>
-                <input type="range" min="0" max="10" step="0.1" [ngModel]="cropMaxY()" (ngModelChange)="cropMaxY.set($event); onCropBoxChange()" class="range-input" />
+                <input type="range" min="0" max="10" step="0.1" [ngModel]="cropMaxY()" (ngModelChange)="cropMaxY.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="range-input" />
               </div>
               <div class="slider-group">
                 <div class="slider-label"><span>Z الأدنى:</span><span class="slider-val">{{ cropMinZ() }}m</span></div>
-                <input type="range" min="-20" max="0" step="0.1" [ngModel]="cropMinZ()" (ngModelChange)="cropMinZ.set($event); onCropBoxChange()" class="range-input" />
+                <input type="range" min="-20" max="0" step="0.1" [ngModel]="cropMinZ()" (ngModelChange)="cropMinZ.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="range-input" />
               </div>
               <div class="slider-group">
                 <div class="slider-label"><span>Z الأقصى:</span><span class="slider-val">{{ cropMaxZ() }}m</span></div>
-                <input type="range" min="0" max="20" step="0.1" [ngModel]="cropMaxZ()" (ngModelChange)="cropMaxZ.set($event); onCropBoxChange()" class="range-input" />
+                <input type="range" min="0" max="20" step="0.1" [ngModel]="cropMaxZ()" (ngModelChange)="cropMaxZ.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="range-input" />
               </div>
             </div>
           </section>
+        }
+        </div>
 
+        <div [hidden]="activeStudioTab() !== 'doors'" class="tab-panel-stack">
+        @if (activeAssemblyRoom(); as activeRoom) {
           <!-- 5. Per-Room Spawn Pose & Hotspot Linker -->
           <section class="sidebar-section">
             <div class="section-header-row">
@@ -529,16 +702,73 @@
                     (ngModelChange)="hotspotTitle.set($event)" />
                 </div>
 
-                <button
-                  type="button"
-                  class="btn btn-outline btn-xs w-full"
-                  [class.active-pick]="isPlacingHotspot()"
-                  (click)="isPlacingHotspot() ? cancelHotspotPlacement() : startHotspotPlacement()">
-                  {{ isPlacingHotspot() ? '❌ إلغاء تحديد النقطة' : '+ إضافة نقطة انتقال على المشهد' }}
-                </button>
+                <div class="action-buttons-row">
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-xs flex-1"
+                    data-testid="link-doorway-btn"
+                    [disabled]="bridgeBusy() || !hotspotTargetInstanceId()"
+                    (click)="linkDoorway()">
+                    🚪 ربط بوابة مزدوجة (Link Doorway)
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-xs flex-1"
+                    [class.active-pick]="isPlacingHotspot()"
+                    (click)="isPlacingHotspot() ? cancelHotspotPlacement() : startHotspotPlacement()">
+                    {{ isPlacingHotspot() ? '❌ إلغاء التحديد' : '+ نقطة يدوية' }}
+                  </button>
+                </div>
+
+                @if (pendingDoorwayPrompt(); as prompt) {
+                  <div class="doorway-prompt-box" data-testid="duplicate-doorway-prompt">
+                    <span class="prompt-text">توجد بوابة مزدوجة بالفعل بين هاتين الغرفتين. ماذا تريد أن تفعل؟</span>
+                    <div class="action-buttons-row">
+                      <button
+                        type="button"
+                        class="btn btn-primary btn-xs flex-1"
+                        data-testid="update-existing-doorway-btn"
+                        (click)="confirmUpdateExistingDoorway()">
+                        تحديث موقع البوابة الحالية
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-outline btn-xs flex-1"
+                        data-testid="add-second-doorway-btn"
+                        (click)="confirmAddSecondDoorway()">
+                        إضافة بوابة ثانية
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-secondary btn-xs"
+                        (click)="cancelDoorwayPrompt()">
+                        إلغاء
+                      </button>
+                    </div>
+                  </div>
+                }
               </div>
             } @else {
               <div class="empty-state-small">أضف غرفة أخرى لربط بوابات الانتقال بينها</div>
+            }
+
+            @if (staleDoorwayPairList().length > 0) {
+              <div class="stale-doorways-banner" data-testid="stale-doorways-banner">
+                <div class="stale-title">⚠️ تغير موقع أو مقياس غرف مرتبطة ببوابات:</div>
+                @for (pair of staleDoorwayPairList(); track pair.key) {
+                  <div class="stale-pair-row">
+                    <span>{{ pair.labelA }} ↔ {{ pair.labelB }}</span>
+                    <button
+                      type="button"
+                      class="btn btn-warning btn-xs"
+                      data-testid="update-stale-doorway-btn"
+                      [disabled]="bridgeBusy()"
+                      (click)="updateStaleDoorwayPair(pair.key)">
+                      🔄 تحديث البوابة المزدوجة
+                    </button>
+                  </div>
+                }
+              </div>
             }
 
             <div class="hotspots-list">
@@ -560,7 +790,32 @@
               }
             </div>
           </section>
+        } @else {
+          <div class="empty-state">اختر غرفة أولاً لضبط نقطة الهبوط وبوابات الانتقال</div>
         }
+        </div>
+
+        <div [hidden]="activeStudioTab() !== 'furniture'" class="tab-panel-stack">
+          @if (furnitureTabOpened()) {
+            <app-furniture-staging-panel
+              [activeRoomId]="activeInstanceId()"
+              [activeRoomLabel]="activeAssemblyRoom()?.displayLabel || ''"
+              [stagedItems]="stagedFurniture()"
+              [selectedInstanceId]="selectedFurnitureId()"
+              [floorLockedMap]="furnitureFloorLockedMap()"
+              [furnitureVisible]="furnitureVisible()"
+              [busy]="bridgeBusy()"
+              (spawnFurniture)="onSpawnFurniture($event)"
+              (selectFurniture)="onSelectFurniture($event)"
+              (updateFurnitureTransform)="onUpdateFurnitureTransform($event)"
+              (updateFurnitureLabel)="onUpdateFurnitureLabel($event)"
+              (toggleFloorLock)="onToggleFurnitureFloorLock($event)"
+              (snapToFloor)="onSnapFurnitureToFloor($event)"
+              (removeFurniture)="onRemoveFurniture($event)"
+              (toggleFurnitureVisible)="onToggleFurnitureVisible($event)"
+            ></app-furniture-staging-panel>
+          }
+        </div>
       } @else {
         <!-- LEGACY SINGLE-SCAN MODE SIDEBAR -->
         <section class="sidebar-section">

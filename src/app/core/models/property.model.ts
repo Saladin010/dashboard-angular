@@ -1,4 +1,5 @@
 export type PropertyStatus = 'Draft' | 'Active' | 'Reserved' | 'Sold' | 'Rented' | 'Archived';
+export type ListingStatus = 'Available' | 'Reserved' | 'Sold' | 'Rented';
 export type FinishingType = 'CoreAndShell' | 'SemiFinished' | 'FullyFinished' | 'UltraSuperLux' | 'Deluxe';
 export type ListingType = 'Sale' | 'Rent';
 
@@ -54,6 +55,7 @@ export interface CreatePropertyRequestDto {
   longitude?: number | null;
   googleMapsUrl?: string;
   internalNotes?: string;
+  status?: PropertyStatus | string | null;
 }
 
 export interface UpdatePropertyRequestDto {
@@ -76,6 +78,7 @@ export interface UpdatePropertyRequestDto {
   longitude?: number | null;
   googleMapsUrl?: string;
   internalNotes?: string;
+  status?: PropertyStatus | string | null;
 }
 
 export interface ShareLinkDto {

@@ -4,6 +4,7 @@ import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angu
 import { Router, ActivatedRoute } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { I18nService } from '../../core/services/i18n.service';
+import { BrandingThemeService } from '../../core/services/branding-theme.service';
 
 @Component({
   selector: 'app-login',
@@ -204,6 +205,7 @@ export class LoginComponent {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly brandingTheme = inject(BrandingThemeService);
   readonly i18n = inject(I18nService);
 
   readonly loginForm = this.fb.nonNullable.group({
@@ -225,8 +227,16 @@ export class LoginComponent {
     this.authService.login(this.loginForm.getRawValue()).subscribe({
       next: () => {
         this.isLoading.set(false);
-        const returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/dashboard';
-        this.router.navigateByUrl(returnUrl);
+        const rawReturnUrl = this.route.snapshot.queryParams['returnUrl'] as string | undefined;
+        if (this.authService.isSuperAdmin()) {
+          this.brandingTheme.resetToDefaults();
+          const target = rawReturnUrl && rawReturnUrl.startsWith('/admin') ? rawReturnUrl : '/admin/tenants';
+          this.router.navigateByUrl(target);
+          return;
+        }
+        this.brandingTheme.load(true);
+        const target = rawReturnUrl && !rawReturnUrl.startsWith('/admin') ? rawReturnUrl : '/dashboard';
+        this.router.navigateByUrl(target);
       },
       error: (err: any) => {
         this.isLoading.set(false);

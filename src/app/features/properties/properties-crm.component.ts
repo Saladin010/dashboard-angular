@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { PropertiesService, PropertyFilterParams } from '../../core/services/properties.service';
+import { ScansService } from '../../core/services/scans.service';
 import { AuthService } from '../../core/services/auth.service';
 import { I18nService } from '../../core/services/i18n.service';
 import { API_CONFIG } from '../../core/config/api.config';
@@ -13,7 +14,12 @@ import {
   CreatePropertyRequestDto,
   ShareLinkDto
 } from '../../core/models/property.model';
-import { ScanJobDto, normalizeScanJobStatus, normalizeScanRoomStatus } from '../../core/models/scan.model';
+import {
+  ScanJobDto,
+  isGlbOutputKey,
+  normalizeScanJobStatus,
+  normalizeScanRoomStatus
+} from '../../core/models/scan.model';
 
 @Component({
   selector: 'app-properties-crm',
@@ -224,11 +230,30 @@ import { ScanJobDto, normalizeScanJobStatus, normalizeScanRoomStatus } from '../
                 <div class="sec-card">
                   <div class="sec-head-row">
                     <h3 class="sec-title">📐 المواصفات العامة للعقار</h3>
-                    @if (canViewPii(selectedProperty()!) && detail) {
-                      <button type="button" class="btn btn-outline btn-sm" (click)="openEditModal(detail)">
-                        ✏️ تعديل البيانات
-                      </button>
-                    }
+                    <div class="sec-head-actions">
+                      @if (canViewPii(selectedProperty()!) && detail) {
+                        <select
+                          class="input-control status-select-sm"
+                          data-testid="drawer-status-select"
+                          [ngModel]="detail.status"
+                          [disabled]="isUpdatingStatus()"
+                          (ngModelChange)="updatePropertyStatus(detail, $event)"
+                          aria-label="تحديث حالة العقار"
+                        >
+                          @if (detail.status === 'Draft') {
+                            <option value="Draft">مسودة (Draft)</option>
+                          }
+                          <option value="Active">نشط (Available / Active)</option>
+                          <option value="Reserved">محجوز (Reserved)</option>
+                          <option value="Sold">تم البيع (Sold)</option>
+                          <option value="Rented">تم التأجير (Rented)</option>
+                          <option value="Archived">مؤرشف (Archived)</option>
+                        </select>
+                        <button type="button" class="btn btn-outline btn-sm" (click)="openEditModal(detail)">
+                          ✏️ تعديل البيانات
+                        </button>
+                      }
+                    </div>
                   </div>
                   <div class="grid-2">
                     <div class="spec-tile">
@@ -272,7 +297,14 @@ import { ScanJobDto, normalizeScanJobStatus, normalizeScanRoomStatus } from '../
                     <div>
                       <strong>🪐 الجولة الافتراضية 3D</strong>
                       <p class="tour-sub">
-                        @if (latestScan()) {
+                        @if (verifiedPublishedScan()) {
+                          حالة المسح: {{ getScanStatusLabel(verifiedPublishedScan()!.status) }}
+                        } @else if (hasPublishedScan()) {
+                          توجد جولة 3D منشورة لهذا العقار
+                          @if (latestScan()) {
+                            <span> (أحدث جلسة محمّلة: {{ getScanStatusLabel(latestScan()!.status) }})</span>
+                          }
+                        } @else if (latestScan()) {
                           حالة المسح: {{ getScanStatusLabel(latestScan()!.status) }}
                         } @else {
                           لم يتم تسجيل جلسة مسح 3D بعد
@@ -289,10 +321,28 @@ import { ScanJobDto, normalizeScanJobStatus, normalizeScanRoomStatus } from '../
                           الاستوديو 3D
                         </a>
                       }
-                      @if (latestScan()) {
+                      @if (verifiedPublishedScan()) {
+                        <a [routerLink]="['/scans']" [queryParams]="{ propertyId: selectedProperty()!.id, scanId: verifiedPublishedScan()!.id }" class="btn btn-outline btn-sm">
+                          مراقبة المسح
+                        </a>
+                      } @else if (hasPublishedScan() || hasGlbRooms()) {
+                        <a [routerLink]="['/scans']" [queryParams]="{ propertyId: selectedProperty()!.id }" class="btn btn-outline btn-sm">
+                          مراقبة المسح
+                        </a>
+                      } @else if (latestScan()) {
                         <a [routerLink]="['/scans']" [queryParams]="{ propertyId: selectedProperty()!.id, scanId: latestScan()!.id }" class="btn btn-outline btn-sm">
                           مراقبة المسح
                         </a>
+                      }
+                      @if (scansHasMore()) {
+                        <button
+                          type="button"
+                          class="btn btn-outline btn-sm"
+                          [disabled]="isLoadingOlderScans()"
+                          (click)="loadOlderPropertyScans()"
+                        >
+                          {{ isLoadingOlderScans() ? 'جاري التحميل...' : 'تحميل جلسات أقدم' }}
+                        </button>
                       }
                       <button type="button" class="btn btn-primary btn-sm" (click)="generateShareLink(selectedProperty()!.id)">
                         🔗 رابط مشاركة
@@ -446,6 +496,19 @@ import { ScanJobDto, normalizeScanJobStatus, normalizeScanRoomStatus } from '../
                       <option value="CoreAndShell">طوب أحمر / عظم</option>
                     </select>
                   </div>
+                  @if (editingPropertyId()) {
+                    <div class="form-row col-span-2">
+                      <label>حالة العقار (Property Status)</label>
+                      <select [(ngModel)]="propertyForm.status" name="status" class="input-control" data-testid="edit-status-select">
+                        <option value="Draft">مسودة (Draft)</option>
+                        <option value="Active">نشط / متاح (Active)</option>
+                        <option value="Reserved">محجوز (Reserved)</option>
+                        <option value="Sold">تم البيع (Sold)</option>
+                        <option value="Rented">تم التأجير (Rented)</option>
+                        <option value="Archived">مؤرشف (Archived)</option>
+                      </select>
+                    </div>
+                  }
                   <div class="form-row col-span-2">
                     <label>الوصف العام</label>
                     <textarea [(ngModel)]="propertyForm.publicDescription" name="desc" class="input-control" rows="2"></textarea>
@@ -597,6 +660,8 @@ import { ScanJobDto, normalizeScanJobStatus, normalizeScanRoomStatus } from '../
     .box-foot { padding: 0.75rem 1.25rem; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 0.5rem; }
     .sec-card { background: #1e293b; border: 1px solid var(--border-color); border-radius: 0.5rem; padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; &.pii-card { border: 2px solid #0284c7; background: #0c1a2e; } }
     .sec-head-row, .pii-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .sec-head-actions { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+    .status-select-sm { width: auto; min-width: 150px; padding: 0.3rem 0.6rem; font-size: 0.78rem; }
     .sec-title { font-size: 0.95rem; margin: 0; }
     .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; }
     .col-span-2 { grid-column: span 2; }
@@ -630,6 +695,7 @@ import { ScanJobDto, normalizeScanJobStatus, normalizeScanRoomStatus } from '../
 })
 export class PropertiesCrmComponent implements OnInit {
   private readonly propertiesService = inject(PropertiesService);
+  private readonly scansService = inject(ScansService);
   readonly authService = inject(AuthService);
   readonly i18n = inject(I18nService);
 
@@ -647,13 +713,21 @@ export class PropertiesCrmComponent implements OnInit {
 
   readonly selectedProperty = signal<PropertyDto | null>(null);
   readonly detailedProperty = signal<PropertyInternalDto | null>(null);
+  readonly propertyScans = signal<ScanJobDto[]>([]);
+  readonly scansNextCursor = signal<string | null>(null);
+  readonly scansHasMore = signal<boolean>(false);
+  readonly isLoadingOlderScans = signal<boolean>(false);
+  readonly hasPublishedScan = signal<boolean>(false);
+  readonly verifiedPublishedScan = signal<ScanJobDto | null>(null);
   readonly latestScan = signal<ScanJobDto | null>(null);
   readonly hasGlbRooms = signal<boolean>(false);
   readonly isDetailLoading = signal(false);
+  private activeDetailRequestSeq = 0;
 
   readonly showFormModal = signal(false);
   readonly editingPropertyId = signal<string | null>(null);
   readonly isSubmitting = signal(false);
+  readonly isUpdatingStatus = signal(false);
   readonly formErrorMessage = signal<string | null>(null);
 
   readonly isCapturingLocation = signal(false);
@@ -733,47 +807,159 @@ export class PropertiesCrmComponent implements OnInit {
     return this.authService.isAdmin() || prop.assignedAgentId === currentUser.id;
   }
 
-  openDetailDrawer(prop: PropertyDto): void {
+  openDetailDrawer(prop: PropertyDto, knownScanId?: string): void {
+    const reqSeq = ++this.activeDetailRequestSeq;
     this.selectedProperty.set(prop);
     this.detailedProperty.set(null);
+    this.propertyScans.set([]);
+    this.scansNextCursor.set(null);
+    this.scansHasMore.set(false);
+    this.isLoadingOlderScans.set(false);
+    this.hasPublishedScan.set(false);
+    this.verifiedPublishedScan.set(null);
     this.latestScan.set(null);
     this.hasGlbRooms.set(false);
     this.isDetailLoading.set(true);
 
     this.propertiesService.getPropertyById(prop.id).subscribe({
       next: (full) => {
+        if (reqSeq !== this.activeDetailRequestSeq || this.selectedProperty()?.id !== prop.id) return;
         this.detailedProperty.set(full);
         this.isDetailLoading.set(false);
       },
       error: () => {
+        if (reqSeq !== this.activeDetailRequestSeq || this.selectedProperty()?.id !== prop.id) return;
         this.isDetailLoading.set(false);
       }
     });
 
-    this.propertiesService.getPropertyScans(prop.id).subscribe({
-      next: (scans) => {
-        if (scans && scans.length > 0) {
-          const published = scans.find((s) => normalizeScanJobStatus(s.status) === 'Published');
-          this.latestScan.set(published || scans[0]);
-          const hasGlb = scans.some(
-            (s) =>
-              normalizeScanJobStatus(s.status) !== 'Archived' &&
-              (s.rooms || []).some(
-                (r) =>
-                  normalizeScanRoomStatus(r.status) === 'Completed' &&
-                  (r.outputR2Key || '').toLowerCase().endsWith('.glb')
-              )
-          );
-          this.hasGlbRooms.set(hasGlb);
+    this.propertiesService.getPropertyScans(prop.id, { limit: 20 }).subscribe({
+      next: (page) => {
+        if (reqSeq !== this.activeDetailRequestSeq || this.selectedProperty()?.id !== prop.id) return;
+        const activeScans = (page.items || []).filter(
+          (s) => normalizeScanJobStatus(s.status) !== 'Archived'
+        );
+        this.propertyScans.set(activeScans);
+        this.scansNextCursor.set(page.nextCursor);
+        this.scansHasMore.set(page.hasMore);
+        this.hasPublishedScan.set(page.hasPublishedScan);
+
+        const publishedOnPage =
+          activeScans.find(
+            (s) => s.propertyId === prop.id && normalizeScanJobStatus(s.status) === 'Published'
+          ) ?? null;
+
+        if (publishedOnPage) {
+          this.verifiedPublishedScan.set(publishedOnPage);
+          this.latestScan.set(publishedOnPage);
+          this.hasPublishedScan.set(true);
+        } else if (!this.verifiedPublishedScan()) {
+          this.latestScan.set(activeScans[0] ?? null);
+        }
+
+        const hasGlbOnPage = activeScans.some((s) =>
+          (s.rooms || []).some(
+            (r) => normalizeScanRoomStatus(r.status) === 'Completed' && isGlbOutputKey(r.outputR2Key)
+          )
+        );
+        if (page.hasCompletedGlb || hasGlbOnPage) {
+          this.hasGlbRooms.set(true);
+        }
+      },
+      error: () => {}
+    });
+
+    if (knownScanId) {
+      this.verifyKnownScan(knownScanId, prop.id, reqSeq);
+    }
+  }
+
+  verifyKnownScan(
+    scanId: string,
+    expectedPropertyId?: string,
+    reqSeq = this.activeDetailRequestSeq
+  ): void {
+    const targetPropertyId = expectedPropertyId ?? this.selectedProperty()?.id;
+    if (!scanId || !targetPropertyId) return;
+
+    this.scansService.getScan(scanId).subscribe({
+      next: (scan) => {
+        if (reqSeq !== this.activeDetailRequestSeq || this.selectedProperty()?.id !== targetPropertyId) return;
+        if (scan.propertyId !== targetPropertyId) return;
+
+        const status = normalizeScanJobStatus(scan.status);
+        if (status === 'Archived') return;
+
+        if (status === 'Published') {
+          this.verifiedPublishedScan.set(scan);
+          this.latestScan.set(scan);
+          this.hasPublishedScan.set(true);
+        } else if (!this.verifiedPublishedScan()) {
+          this.latestScan.set(scan);
+        }
+
+        if (
+          (scan.rooms || []).some(
+            (r) => normalizeScanRoomStatus(r.status) === 'Completed' && isGlbOutputKey(r.outputR2Key)
+          )
+        ) {
+          this.hasGlbRooms.set(true);
         }
       },
       error: () => {}
     });
   }
 
+  loadOlderPropertyScans(): void {
+    const prop = this.selectedProperty();
+    const cursor = this.scansNextCursor();
+    if (!prop || !cursor || !this.scansHasMore() || this.isLoadingOlderScans()) return;
+
+    const reqSeq = this.activeDetailRequestSeq;
+    this.isLoadingOlderScans.set(true);
+
+    this.propertiesService.getPropertyScans(prop.id, { cursor, limit: 20 }).subscribe({
+      next: (page) => {
+        if (reqSeq !== this.activeDetailRequestSeq || this.selectedProperty()?.id !== prop.id) return;
+        this.isLoadingOlderScans.set(false);
+        const existingIds = new Set(this.propertyScans().map((s) => s.id));
+        const appended = (page.items || []).filter(
+          (s) => normalizeScanJobStatus(s.status) !== 'Archived' && !existingIds.has(s.id)
+        );
+        this.propertyScans.update((prev) => [...prev, ...appended]);
+        this.scansNextCursor.set(page.nextCursor);
+        this.scansHasMore.set(page.hasMore);
+        if (page.hasPublishedScan) this.hasPublishedScan.set(true);
+        if (page.hasCompletedGlb) this.hasGlbRooms.set(true);
+
+        if (!this.verifiedPublishedScan()) {
+          const pub = appended.find(
+            (s) => s.propertyId === prop.id && normalizeScanJobStatus(s.status) === 'Published'
+          );
+          if (pub) {
+            this.verifiedPublishedScan.set(pub);
+            this.latestScan.set(pub);
+            this.hasPublishedScan.set(true);
+          }
+        }
+      },
+      error: () => {
+        if (reqSeq !== this.activeDetailRequestSeq || this.selectedProperty()?.id !== prop.id) return;
+        this.isLoadingOlderScans.set(false);
+      }
+    });
+  }
+
   closeDetailDrawer(): void {
+    this.activeDetailRequestSeq++;
     this.selectedProperty.set(null);
     this.detailedProperty.set(null);
+    this.propertyScans.set([]);
+    this.scansNextCursor.set(null);
+    this.scansHasMore.set(false);
+    this.isLoadingOlderScans.set(false);
+    this.hasPublishedScan.set(false);
+    this.verifiedPublishedScan.set(null);
     this.latestScan.set(null);
     this.hasGlbRooms.set(false);
   }
@@ -807,7 +993,8 @@ export class PropertiesCrmComponent implements OnInit {
       latitude: detail.latitude ?? undefined,
       longitude: detail.longitude ?? undefined,
       googleMapsUrl: detail.googleMapsUrl || '',
-      internalNotes: detail.internalNotes || ''
+      internalNotes: detail.internalNotes || '',
+      status: detail.status
     };
     this.formErrorMessage.set(null);
     this.locationError.set(null);
@@ -932,7 +1119,10 @@ export class PropertiesCrmComponent implements OnInit {
       latitude: this.propertyForm.latitude ?? null,
       longitude: this.propertyForm.longitude ?? null,
       googleMapsUrl: this.propertyForm.googleMapsUrl?.trim() || undefined,
-      internalNotes: this.propertyForm.internalNotes?.trim() || undefined
+      internalNotes: this.propertyForm.internalNotes?.trim() || undefined,
+      ...(this.editingPropertyId() && this.propertyForm.status
+        ? { status: this.propertyForm.status }
+        : {})
     };
 
     this.isSubmitting.set(true);
@@ -964,6 +1154,50 @@ export class PropertiesCrmComponent implements OnInit {
     });
   }
 
+  updatePropertyStatus(detail: PropertyInternalDto, newStatus: string): void {
+    if (!newStatus || newStatus === detail.status || this.isUpdatingStatus()) return;
+    this.isUpdatingStatus.set(true);
+
+    this.propertiesService
+      .updateProperty(detail.id, {
+        title: detail.title,
+        district: detail.district,
+        city: detail.city,
+        listingType: detail.listingType,
+        price: detail.price,
+        currency: detail.currency || 'EGP',
+        areaSqm: detail.areaSqm,
+        floorNumber: detail.floorNumber,
+        roomsCount: detail.roomsCount,
+        bathroomsCount: detail.bathroomsCount,
+        finishingType: detail.finishingType,
+        publicDescription: detail.publicDescription || undefined,
+        ownerName: detail.ownerName,
+        ownerPhone: detail.ownerPhone,
+        exactStreetAddress: detail.exactStreetAddress,
+        latitude: detail.latitude ?? null,
+        longitude: detail.longitude ?? null,
+        googleMapsUrl: detail.googleMapsUrl || undefined,
+        internalNotes: detail.internalNotes || undefined,
+        status: newStatus
+      })
+      .subscribe({
+        next: (saved) => {
+          this.isUpdatingStatus.set(false);
+          this.detailedProperty.set(saved);
+          this.selectedProperty.set(saved);
+          this.properties.update((list) =>
+            list.map((p) => (p.id === saved.id ? { ...p, status: saved.status } : p))
+          );
+          this.showToast('تم تحديث حالة العقار بنجاح!', 'success');
+        },
+        error: (err) => {
+          this.isUpdatingStatus.set(false);
+          this.showToast(extractApiErrorMessage(err, 'تعذر تحديث حالة العقار'), 'error');
+        }
+      });
+  }
+
   generateShareLink(propertyId: string): void {
     this.propertiesService.createShareLink(propertyId).subscribe({
       next: (shareLink) => {
@@ -982,8 +1216,8 @@ export class PropertiesCrmComponent implements OnInit {
   }
 
   getShareUrl(link: ShareLinkDto): string {
-    const viewerBase = (API_CONFIG.viewerBaseUrl || 'https://viewer-web.pages.dev').replace(/\/+$/, '');
-    return `${viewerBase}/v/${link.token}`;
+    const shareBase = (API_CONFIG.publicShareBaseUrl || 'https://orcaz.runasp.net').replace(/\/+$/, '');
+    return `${shareBase}/v/${link.token}`;
   }
 
   closeShareModal(): void {

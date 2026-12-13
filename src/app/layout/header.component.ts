@@ -2,6 +2,7 @@ import { Component, inject, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { I18nService } from '../core/services/i18n.service';
 import { AuthService } from '../core/services/auth.service';
+import { BrandingThemeService } from '../core/services/branding-theme.service';
 
 @Component({
   selector: 'app-header',
@@ -15,8 +16,18 @@ import { AuthService } from '../core/services/auth.service';
             ☰
           </button>
           <div class="system-status">
-            <span class="status-pulse"></span>
-            <span class="status-text">RealEstate3D API Live</span>
+            @if (!authService.isSuperAdmin() && brandingTheme.branding()?.logoUrl; as logoUrl) {
+              <img [src]="logoUrl" alt="Logo" class="header-brand-logo" />
+            } @else {
+              <span class="status-pulse"></span>
+            }
+            <span class="status-text">
+              {{
+                !authService.isSuperAdmin()
+                  ? (brandingTheme.branding()?.displayName || brandingTheme.branding()?.defaultContactName || 'RealEstate3D API Live')
+                  : 'RealEstate3D Platform Admin'
+              }}
+            </span>
           </div>
         </div>
 
@@ -26,7 +37,13 @@ import { AuthService } from '../core/services/auth.service';
           </button>
 
           <div class="user-chip">
-            <span class="role-tag">{{ authService.isAdmin() ? 'ADMIN' : 'AGENT' }}</span>
+            <span class="role-tag">
+              {{
+                authService.isSuperAdmin()
+                  ? 'SUPER ADMIN'
+                  : (authService.isAdmin() ? 'ADMIN' : 'AGENT')
+              }}
+            </span>
             <span class="user-email">{{ authService.currentUser()?.email }}</span>
           </div>
         </div>
@@ -82,8 +99,16 @@ import { AuthService } from '../core/services/auth.service';
         width: 8px;
         height: 8px;
         border-radius: 50%;
-        background-color: #10b981;
-        box-shadow: 0 0 8px #10b981;
+        background-color: var(--primary, #10b981);
+        box-shadow: 0 0 8px var(--primary, #10b981);
+      }
+
+      .header-brand-logo {
+        width: 24px;
+        height: 24px;
+        border-radius: 0.3rem;
+        object-fit: cover;
+        border: 1px solid var(--border-color, #334155);
       }
     }
 
@@ -137,5 +162,6 @@ import { AuthService } from '../core/services/auth.service';
 export class HeaderComponent {
   readonly i18n = inject(I18nService);
   readonly authService = inject(AuthService);
+  readonly brandingTheme = inject(BrandingThemeService);
   readonly menuToggle = output<void>();
 }

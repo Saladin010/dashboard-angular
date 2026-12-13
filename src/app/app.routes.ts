@@ -23,11 +23,15 @@ export const routes: Routes = [
       },
       {
         path: 'dashboard',
-        component: DashboardHomeComponent
+        component: DashboardHomeComponent,
+        canActivate: [roleGuard],
+        data: { roles: ['Admin', 'Agent'] }
       },
       {
         path: 'properties',
-        loadComponent: () => import('./features/properties/properties-crm.component').then(m => m.PropertiesCrmComponent)
+        loadComponent: () => import('./features/properties/properties-crm.component').then(m => m.PropertiesCrmComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['Admin', 'Agent'] }
       },
       {
         path: 'agents',
@@ -40,22 +44,54 @@ export const routes: Routes = [
         redirectTo: 'agents'
       },
       {
+        path: 'settings/branding',
+        loadComponent: () => import('./features/branding/branding-settings.component').then(m => m.BrandingSettingsComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['Admin'] }
+      },
+      {
+        path: 'furniture',
+        loadComponent: () => import('./features/furniture/furniture-catalog.component').then(m => m.FurnitureCatalogComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['Admin', 'Agent'] }
+      },
+      {
+        path: 'admin/tenants',
+        loadComponent: () => import('./features/admin-tenants/admin-tenants.component').then(m => m.AdminTenantsComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['SuperAdmin'] }
+      },
+      {
+        path: 'admin/furniture',
+        loadComponent: () => import('./features/furniture/furniture-catalog.component').then(m => m.FurnitureCatalogComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['SuperAdmin'], adminMode: true }
+      },
+      {
         path: 'scans',
-        loadComponent: () => import('./features/scan-jobs/scan-jobs-monitor.component').then(m => m.ScanJobsMonitorComponent)
+        loadComponent: () => import('./features/scan-jobs/scan-jobs-monitor.component').then(m => m.ScanJobsMonitorComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['Admin', 'Agent'] }
       },
       {
         path: 'studio/property/:propertyId',
         loadComponent: () => import('./features/studio/studio-wrapper.component').then(m => m.StudioWrapperComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['Admin', 'Agent'] },
         canDeactivate: [(component: StudioWrapperComponent) => component.canDeactivate()]
       },
       {
         path: 'studio/:scanId',
         loadComponent: () => import('./features/studio/studio-wrapper.component').then(m => m.StudioWrapperComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['Admin', 'Agent'] },
         canDeactivate: [(component: StudioWrapperComponent) => component.canDeactivate()]
       },
       {
         path: 'studio',
-        loadComponent: () => import('./features/studio/studio-wrapper.component').then(m => m.StudioWrapperComponent)
+        loadComponent: () => import('./features/studio/studio-wrapper.component').then(m => m.StudioWrapperComponent),
+        canActivate: [roleGuard],
+        data: { roles: ['Admin', 'Agent'] }
       }
     ]
   },
