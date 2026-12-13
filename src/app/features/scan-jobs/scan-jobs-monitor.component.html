@@ -646,7 +646,14 @@
           }
 
           @if (uploadStatusText()) {
-            <div class="upload-progress-note mono">{{ uploadStatusText() }}</div>
+            <div class="upload-progress-note mono" data-testid="scan-upload-status">
+              <div>{{ uploadStatusText() }}</div>
+              @if (uploadProgressPct() !== null) {
+                <div class="room-bar" style="margin-top: 0.4rem;">
+                  <div class="room-bar-fill" [style.width.%]="uploadProgressPct()"></div>
+                </div>
+              }
+            </div>
           }
         </div>
 

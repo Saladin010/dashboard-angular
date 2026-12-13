@@ -426,4 +426,106 @@ describe('ScanJobsMonitorComponent (W2.3b Upload Recovery & W2.6 Paging)', () =>
     expect(component.propertyScans().map((s) => s.id)).toEqual(['cur-scan-1', 'cur-scan-2']);
     expect(component.scansHasMore()).toBe(false);
   });
+
+  it('uploads video directly to Google Drive in 8MB chunks with 308 Range resume and completes with driveFileId', async () => {
+    const nineMbSize = 9 * 1024 * 1024;
+    const mockFile = {
+      name: 'living.mp4',
+      size: nineMbSize,
+      type: 'video/mp4',
+      slice: (start: number, end: number) => new Blob([new Uint8Array(Math.max(0, end - start))])
+    } as unknown as File;
+
+    component.draftClips.set([{ roomId: 'living', roomLabel: 'الصالة', file: mockFile }]);
+
+    const contentRanges: string[] = [];
+    let callIdx = 0;
+    const fetchSpy = spyOn(window, 'fetch').and.callFake(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const headers = (init?.headers || {}) as Record<string, string>;
+      contentRanges.push(headers['Content-Range']);
+      callIdx++;
+      if (callIdx === 1) {
+        // Simulate partial resume at byte 4,194,303 (4 MB) via HTTP 308
+        return new Response(null, {
+          status: 308,
+          headers: { Range: 'bytes=0-4194303' }
+        });
+      }
+      return new Response(JSON.stringify({ id: 'gdrive-video-999' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    });
+
+    const uploadPromise = component.submitCreateAndUploadScan();
+    await Promise.resolve();
+
+    const createReq = httpTesting.expectOne(
+      `${API_CONFIG.baseUrl}${API_CONFIG.endpoints.properties.scans(propId)}`
+    );
+    createReq.flush({
+      scanId,
+      propertyId: propId,
+      status: 'Uploading',
+      clips: [
+        {
+          roomId: 'living',
+          roomLabel: 'الصالة',
+          sortOrder: 0,
+          rawR2Key: '',
+          uploadId: '',
+          partSizeBytes: 0,
+          partCount: 0,
+          parts: [],
+          storageProvider: 'GoogleDrive',
+          resumableUploadUrl: 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=abc'
+        }
+      ]
+    } as CreateScanResponseDto);
+
+    const deadline = Date.now() + 2000;
+    let completeReqs = httpTesting.match(`${API_CONFIG.baseUrl}${API_CONFIG.endpoints.scans.uploadComplete(scanId)}`);
+    while (completeReqs.length === 0 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 10));
+      completeReqs = httpTesting.match(`${API_CONFIG.baseUrl}${API_CONFIG.endpoints.scans.uploadComplete(scanId)}`);
+    }
+
+    expect(completeReqs.length).toBe(1);
+    expect(completeReqs[0].request.body).toEqual({
+      rooms: [{ roomId: 'living', driveFileId: 'gdrive-video-999', parts: [] }]
+    });
+    completeReqs[0].flush(
+      makeScan({
+        status: 'PendingProcessing',
+        rooms: [makeRoom('living', 'Pending', nineMbSize)]
+      })
+    );
+
+    await Promise.resolve();
+    const refreshScansReqs = httpTesting.match(
+      `${API_CONFIG.baseUrl}${API_CONFIG.endpoints.properties.scans(propId)}?limit=20`
+    );
+    for (const r of refreshScansReqs) {
+      r.flush([makeScan({ id: scanId, status: 'PendingProcessing', rooms: [makeRoom('living', 'Pending', nineMbSize)] })]);
+    }
+    const getScanReqs = httpTesting.match(
+      `${API_CONFIG.baseUrl}${API_CONFIG.endpoints.scans.get(scanId)}`
+    );
+    for (const r of getScanReqs) {
+      r.flush(makeScan({ id: scanId, status: 'PendingProcessing', rooms: [makeRoom('living', 'Pending', nineMbSize)] }));
+    }
+    const shareLinkReqs = httpTesting.match(
+      `${API_CONFIG.baseUrl}${API_CONFIG.endpoints.properties.shareLinks(propId)}`
+    );
+    for (const r of shareLinkReqs) r.flush([]);
+
+    await uploadPromise;
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(contentRanges).toEqual([
+      `bytes 0-${8 * 1024 * 1024 - 1}/${nineMbSize}`,
+      `bytes 4194304-${nineMbSize - 1}/${nineMbSize}`
+    ]);
+    expect(component.scan()?.status).toBe('PendingProcessing');
+  });
 });

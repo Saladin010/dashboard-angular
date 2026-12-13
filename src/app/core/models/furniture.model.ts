@@ -78,3 +78,82 @@ export interface PatchFurnitureAssetRequest {
 }
 
 export type PaginatedListOfFurnitureAssetDto = PaginatedResponse<FurnitureAssetDto>;
+
+export type FurnitureJobViewMode = 'SingleView' | 'MultiView';
+export type FurnitureJobStatus =
+  | 'Uploading'
+  | 'PendingProcessing'
+  | 'Processing'
+  | 'Completed'
+  | 'Failed';
+export type FurnitureJobViewKey = 'single' | 'front' | 'back' | 'left' | 'right';
+
+export interface CreateFurnitureJobImageInput {
+  view: FurnitureJobViewKey | string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+}
+
+export interface CreateFurnitureJobRequest {
+  name: string;
+  category: FurnitureCategory | string;
+  defaultWidthMeters: number;
+  defaultDepthMeters: number;
+  defaultHeightMeters: number;
+  images: CreateFurnitureJobImageInput[];
+}
+
+export interface FurnitureJobUploadSlotDto {
+  view: FurnitureJobViewKey | string;
+  resumableUploadUrl: string;
+}
+
+export interface CreateFurnitureJobResponse {
+  jobId: string;
+  targetAssetId: string;
+  viewMode: FurnitureJobViewMode | string;
+  uploads: FurnitureJobUploadSlotDto[];
+}
+
+export interface CompleteFurnitureJobImageDto {
+  view: FurnitureJobViewKey | string;
+  driveFileId: string;
+}
+
+export interface CompleteFurnitureJobUploadRequest {
+  images: CompleteFurnitureJobImageDto[];
+}
+
+export interface FurnitureJobInputImageDto {
+  view: FurnitureJobViewKey | string;
+  driveFileId?: string | null;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface FurnitureGenerationJobDto {
+  id: string;
+  tenantId?: string | null;
+  isShared?: boolean;
+  targetAssetId: string;
+  name: string;
+  category: FurnitureCategory | string;
+  defaultWidthMeters: number;
+  defaultDepthMeters: number;
+  defaultHeightMeters: number;
+  viewMode: FurnitureJobViewMode | string;
+  status: FurnitureJobStatus | string;
+  attemptCount: number;
+  resultFurnitureAssetId?: string | null;
+  errorMessage?: string | null;
+  inputImages?: FurnitureJobInputImageDto[];
+  createdAt: string;
+  updatedAt?: string | null;
+  processingStartedAt?: string | null;
+  lastHeartbeatAt?: string | null;
+}
+
+export type PaginatedListOfFurnitureGenerationJobDto =
+  PaginatedResponse<FurnitureGenerationJobDto>;

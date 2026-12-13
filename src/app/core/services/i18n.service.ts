@@ -183,7 +183,28 @@ export class I18nService {
           Lighting: 'إضاءة'
         },
         mobileAdvisory: 'يوصى بضغط Draco وخامات 1K لسلاسة الأداء على الهواتف (> 5 MB)',
-        svgBlocked: 'يُسمح فقط بصور PNG أو WebP أو JPG'
+        svgBlocked: 'يُسمح فقط بصور PNG أو WebP أو JPG',
+        modeGlb: 'رفع ملف GLB جاهز',
+        modeAi: 'توليد 3D من صور (AI)',
+        aiSingleView: 'صورة واحدة (Single-View)',
+        aiMultiView: 'متعدد الزوايا (Multi-View: 2 إلى 4 صور)',
+        aiQueueTitle: 'قائمة طلبات المعالجة (AI Generation Queue)',
+        aiRetry: 'إعادة المحاولة',
+        aiGenerateBtn: 'بدء التوليد بالذكاء الاصطناعي',
+        views: {
+          single: 'الصورة الرئيسية',
+          front: 'أمام (Front)',
+          back: 'خلف (Back)',
+          left: 'يسار (Left)',
+          right: 'يمين (Right)'
+        },
+        jobStatus: {
+          Uploading: 'جاري الرفع',
+          PendingProcessing: 'في انتظار المعالجة',
+          Processing: 'قيد التوليد 3D',
+          Completed: 'مكتمل',
+          Failed: 'فشل'
+        }
       },
       branding: {
         title: 'إعدادات الهوية البصرية للمكتب',
@@ -316,7 +337,28 @@ export class I18nService {
           Lighting: 'Lighting'
         },
         mobileAdvisory: 'Draco compression & 1K textures recommended for mobile (> 5 MB)',
-        svgBlocked: 'Only PNG, WebP, or JPG images are allowed'
+        svgBlocked: 'Only PNG, WebP, or JPG images are allowed',
+        modeGlb: 'Upload Ready GLB',
+        modeAi: 'Generate 3D from Images (AI)',
+        aiSingleView: 'Single-View (1 Image)',
+        aiMultiView: 'Multi-View (2–4 Angles)',
+        aiQueueTitle: 'AI Generation Queue',
+        aiRetry: 'Retry',
+        aiGenerateBtn: 'Start AI 3D Generation',
+        views: {
+          single: 'Primary Image',
+          front: 'Front',
+          back: 'Back',
+          left: 'Left',
+          right: 'Right'
+        },
+        jobStatus: {
+          Uploading: 'Uploading',
+          PendingProcessing: 'Queued',
+          Processing: 'Generating 3D',
+          Completed: 'Completed',
+          Failed: 'Failed'
+        }
       },
       branding: {
         title: 'Office White-Label Branding',

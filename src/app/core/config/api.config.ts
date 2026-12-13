@@ -41,6 +41,18 @@ export const API_CONFIG = {
       patch: (assetId: string) => `/admin/furniture/${assetId}`,
       delete: (assetId: string) => `/admin/furniture/${assetId}`
     },
+    furnitureJobs: {
+      list: '/furniture-jobs',
+      create: '/furniture-jobs',
+      uploadComplete: (jobId: string) => `/furniture-jobs/${jobId}/upload-complete`,
+      retry: (jobId: string) => `/furniture-jobs/${jobId}/retry`
+    },
+    adminFurnitureJobs: {
+      list: '/admin/furniture-jobs',
+      create: '/admin/furniture-jobs',
+      uploadComplete: (jobId: string) => `/admin/furniture-jobs/${jobId}/upload-complete`,
+      retry: (jobId: string) => `/admin/furniture-jobs/${jobId}/retry`
+    },
     properties: {
       list: '/properties',
       create: '/properties',

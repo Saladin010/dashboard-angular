@@ -62,6 +62,8 @@ export const normalizeScanRoomStatus = (v: ScanRoomJobStatus | number | string |
 export const normalizeEngineUsed = (v: ScanEngineUsed | number | string | null | undefined): string =>
   v === null || v === undefined ? '' : normalizeEnum(v, ENGINE_USED_MAP, 'NerfstudioGsplat');
 
+export type RawStorageProvider = 'R2' | 'GoogleDrive';
+
 export interface ScanRoomJobDto {
   id: string;
   scanJobId: string;
@@ -70,6 +72,8 @@ export interface ScanRoomJobDto {
   sortOrder: number;
   rawR2Key: string;
   rawSizeBytes: number;
+  rawStorageProvider?: RawStorageProvider | string | null;
+  rawDriveFileId?: string | null;
   status: ScanRoomJobStatus | number;
   engineUsed?: ScanEngineUsed | number | null;
   outputR2Key?: string | null;
@@ -202,6 +206,8 @@ export interface CreateScanRoomUploadDto {
   partSizeBytes: number;
   partCount: number;
   parts: PresignedPartUrlDto[];
+  storageProvider?: RawStorageProvider | string | null;
+  resumableUploadUrl?: string | null;
 }
 
 export interface CreateScanResponseDto {
@@ -219,6 +225,7 @@ export interface PartETagDto {
 export interface RoomUploadCompleteDto {
   roomId: string;
   parts: PartETagDto[];
+  driveFileId?: string | null;
 }
 
 export interface CompleteUploadRequestDto {

@@ -22,6 +22,7 @@ import {
 import { PropertyDto, ShareLinkDto } from '../../core/models/property.model';
 import { API_CONFIG } from '../../core/config/api.config';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
+import { uploadToGoogleDriveResumable } from '../../core/utils/google-drive-upload.util';
 
 interface RoomParsedMetrics {
   camerasRegisteredPct?: number;
@@ -133,6 +134,7 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
   readonly showCreateModal = signal<boolean>(false);
   readonly isUploadingScan = signal<boolean>(false);
   readonly uploadStatusText = signal<string>('');
+  readonly uploadProgressPct = signal<number | null>(null);
   newScanCaptureMode = 1;
   readonly draftClips = signal<DraftRoomClip[]>([
     { roomId: 'living_room', roomLabel: 'الصالة الرئيسية', file: null }
@@ -378,6 +380,7 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
   openCreateScanModal(): void {
     if (!this.selectedPropertyId()) return;
     this.uploadStatusText.set('');
+    this.uploadProgressPct.set(null);
     this.draftClips.set([{ roomId: 'living_room', roomLabel: 'الصالة الرئيسية', file: null }]);
     this.showCreateModal.set(true);
   }
@@ -439,32 +442,60 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
         if (!draft?.file) continue;
 
         const file = draft.file;
-        const partSize = roomUpload.partSizeBytes || PART_SIZE_BYTES;
+        let driveFileId: string | null = null;
         const uploadedParts: PartETagDto[] = [];
-        const partsMap = new Map<number, string>();
-        this.uploadedPartsByScanRoom.set(`${created.scanId}:${roomUpload.roomId}`, partsMap);
 
-        for (const part of roomUpload.parts) {
-          const start = (part.partNumber - 1) * partSize;
-          const end = Math.min(file.size, start + partSize);
-          const chunk = file.slice(start, end);
-
+        if (roomUpload.storageProvider === 'GoogleDrive') {
+          if (!roomUpload.resumableUploadUrl) {
+            throw new Error(`Missing Google Drive resumableUploadUrl for room ${roomUpload.roomId}`);
+          }
+          this.uploadProgressPct.set(0);
           this.uploadStatusText.set(
             this.i18n.isRtl()
-              ? `جاري رفع ${roomUpload.roomLabel} (الجزء ${part.partNumber} من ${roomUpload.parts.length})...`
-              : `Uploading ${roomUpload.roomLabel} (part ${part.partNumber}/${roomUpload.parts.length})...`
+              ? `جاري رفع ${roomUpload.roomLabel} إلى Google Drive (0%)...`
+              : `Uploading ${roomUpload.roomLabel} to Google Drive (0%)...`
           );
 
-          const putResp = await fetch(part.url, { method: 'PUT', body: chunk });
-          if (!putResp.ok) {
-            throw new Error(`R2 upload failed (${putResp.status})`);
+          driveFileId = await uploadToGoogleDriveResumable({
+            resumableUploadUrl: roomUpload.resumableUploadUrl,
+            file,
+            contentType: file.type || 'video/mp4',
+            onProgress: (pct) => {
+              this.uploadProgressPct.set(pct);
+              this.uploadStatusText.set(
+                this.i18n.isRtl()
+                  ? `جاري رفع ${roomUpload.roomLabel} إلى Google Drive (${pct}%)...`
+                  : `Uploading ${roomUpload.roomLabel} to Google Drive (${pct}%)...`
+              );
+            }
+          });
+        } else {
+          const partSize = roomUpload.partSizeBytes || PART_SIZE_BYTES;
+          const partsMap = new Map<number, string>();
+          this.uploadedPartsByScanRoom.set(`${created.scanId}:${roomUpload.roomId}`, partsMap);
+
+          for (const part of roomUpload.parts) {
+            const start = (part.partNumber - 1) * partSize;
+            const end = Math.min(file.size, start + partSize);
+            const chunk = file.slice(start, end);
+
+            this.uploadStatusText.set(
+              this.i18n.isRtl()
+                ? `جاري رفع ${roomUpload.roomLabel} (الجزء ${part.partNumber} من ${roomUpload.parts.length})...`
+                : `Uploading ${roomUpload.roomLabel} (part ${part.partNumber}/${roomUpload.parts.length})...`
+            );
+
+            const putResp = await fetch(part.url, { method: 'PUT', body: chunk });
+            if (!putResp.ok) {
+              throw new Error(`R2 upload failed (${putResp.status})`);
+            }
+            const eTag = (putResp.headers.get('ETag') || putResp.headers.get('etag') || '').replace(/"/g, '');
+            if (!eTag) {
+              throw new Error('Missing ETag header from R2 response.');
+            }
+            uploadedParts.push({ partNumber: part.partNumber, eTag });
+            partsMap.set(part.partNumber, eTag);
           }
-          const eTag = (putResp.headers.get('ETag') || putResp.headers.get('etag') || '').replace(/"/g, '');
-          if (!eTag) {
-            throw new Error('Missing ETag header from R2 response.');
-          }
-          uploadedParts.push({ partNumber: part.partNumber, eTag });
-          partsMap.set(part.partNumber, eTag);
         }
 
         this.uploadStatusText.set(
@@ -475,7 +506,11 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
 
         const acknowledgedScan = await firstValueFrom(
           this.scansService.completeUpload(created.scanId, {
-            rooms: [{ roomId: roomUpload.roomId, parts: uploadedParts }]
+            rooms: [
+              driveFileId
+                ? { roomId: roomUpload.roomId, driveFileId, parts: [] }
+                : { roomId: roomUpload.roomId, parts: uploadedParts }
+            ]
           })
         );
 
@@ -490,6 +525,7 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
       }
 
       this.isUploadingScan.set(false);
+      this.uploadProgressPct.set(null);
       this.showCreateModal.set(false);
       this.actionMessage.set({
         type: 'success',
@@ -498,7 +534,8 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
       this.loadPropertyScans(propertyId, created.scanId);
     } catch (err: any) {
       this.isUploadingScan.set(false);
-      const msg = extractApiErrorMessage(err, err?.message || 'فشل رفع الفيديو إلى R2.');
+      this.uploadProgressPct.set(null);
+      const msg = extractApiErrorMessage(err, err?.message || 'فشل رفع الفيديو.');
       this.uploadStatusText.set(msg);
       this.actionMessage.set({ type: 'error', text: msg });
       if (createdScanId && this.scan()?.id !== createdScanId) {

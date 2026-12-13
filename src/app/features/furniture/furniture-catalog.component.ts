@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -6,7 +6,9 @@ import { AuthService } from '../../core/services/auth.service';
 import { I18nService } from '../../core/services/i18n.service';
 import {
   FurnitureService,
+  MULTI_VIEW_KEYS,
   isLargeGlbForMobile,
+  validateAiFurnitureImage,
   validateFurnitureThumbnail,
   validateGlbFile
 } from '../../core/services/furniture.service';
@@ -14,6 +16,9 @@ import {
   FURNITURE_CATEGORIES,
   FurnitureAssetDto,
   FurnitureCategory,
+  FurnitureGenerationJobDto,
+  FurnitureJobViewKey,
+  FurnitureJobViewMode,
   FurnitureScope
 } from '../../core/models/furniture.model';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
@@ -45,16 +50,85 @@ const CATEGORY_ICONS: Record<FurnitureCategory, string> = {
         </div>
 
         @if (canMutateCatalog()) {
-          <button
-            type="button"
-            class="btn btn-primary"
-            data-testid="open-upload-furniture-btn"
-            (click)="openUploadModal()"
-          >
-            + {{ i18n.t('furniture.upload') }}
-          </button>
+          <div class="header-actions">
+            <button
+              type="button"
+              class="btn btn-primary"
+              data-testid="open-upload-furniture-btn"
+              (click)="openUploadModal('glb')"
+            >
+              + {{ i18n.t('furniture.modeGlb') }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-outline"
+              data-testid="open-ai-furniture-btn"
+              (click)="openUploadModal('ai')"
+            >
+              ✨ {{ i18n.t('furniture.modeAi') }}
+            </button>
+          </div>
         }
       </div>
+
+      <!-- AI Generation Queue -->
+      @if (aiJobs().length > 0 || isLoadingJobs()) {
+        <section class="card ai-queue-card" data-testid="ai-generation-queue">
+          <div class="queue-header">
+            <div class="title-row">
+              <h2>✨ {{ i18n.t('furniture.aiQueueTitle') }}</h2>
+              @if (hasActiveAiJobs()) {
+                <span class="badge badge-info">تحديث تلقائي كل 10 ثوانٍ</span>
+              }
+            </div>
+            <button
+              type="button"
+              class="btn btn-outline btn-sm"
+              [disabled]="isLoadingJobs()"
+              (click)="loadAiJobs()"
+            >
+              🔄 تحديث
+            </button>
+          </div>
+
+          <div class="queue-list">
+            @for (job of aiJobs(); track job.id) {
+              <div class="queue-row" [attr.data-job-id]="job.id">
+                <div class="queue-main">
+                  <div class="queue-title-line">
+                    <strong>{{ job.name }}</strong>
+                    <span class="badge badge-secondary">{{ i18n.t('furniture.categories.' + job.category) }}</span>
+                    <span class="badge badge-info">{{ job.viewMode }}</span>
+                    <span class="dims-pill ltr" dir="ltr">
+                      {{ job.defaultWidthMeters | number:'1.2-2' }} × {{ job.defaultDepthMeters | number:'1.2-2' }} × {{ job.defaultHeightMeters | number:'1.2-2' }} m
+                    </span>
+                  </div>
+                  @if (job.errorMessage) {
+                    <div class="queue-error" data-testid="ai-job-error">⚠️ {{ job.errorMessage }}</div>
+                  }
+                </div>
+
+                <div class="queue-actions">
+                  <span class="badge" [ngClass]="getJobStatusBadgeClass(job.status)">
+                    {{ i18n.t('furniture.jobStatus.' + job.status) }}
+                  </span>
+                  @if (job.status === 'Failed' && canMutateCatalog()) {
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-sm"
+                      data-testid="retry-ai-job-btn"
+                      [disabled]="retryingJobId() === job.id"
+                      (click)="retryAiJob(job.id)"
+                    >
+                      {{ retryingJobId() === job.id ? '...' : '🔁 ' + i18n.t('furniture.aiRetry') }}
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        </section>
+      }
 
       <!-- Category Chips & Scope Filter -->
       <div class="filters-bar card">
@@ -188,16 +262,45 @@ const CATEGORY_ICONS: Record<FurnitureCategory, string> = {
         </div>
       </div>
 
-      <!-- UPLOAD MODAL -->
+      <!-- UPLOAD / AI GENERATION MODAL -->
       @if (showUploadModal()) {
         <div class="modal-mask" (click)="closeUploadModal()">
           <div class="modal-box" (click)="$event.stopPropagation()">
             <div class="box-head">
               <div>
-                <h2>{{ i18n.t('furniture.upload') }}</h2>
-                <p class="sub-head">رفع نموذج .glb (≤ 25 MB) وصورة مصغرة اختيارية (PNG / WebP / JPG)</p>
+                <h2>{{ uploadMode() === 'glb' ? i18n.t('furniture.modeGlb') : i18n.t('furniture.modeAi') }}</h2>
+                <p class="sub-head">
+                  {{
+                    uploadMode() === 'glb'
+                      ? 'رفع نموذج .glb (≤ 25 MB) وصورة مصغرة اختيارية (PNG / WebP / JPG)'
+                      : 'توليد نموذج .glb بالذكاء الاصطناعي من صورة واحدة أو 2–4 زوايا (PNG / WebP / JPG ≤ 10 MB)'
+                  }}
+                </p>
               </div>
               <button type="button" class="close-x" (click)="closeUploadModal()">✕</button>
+            </div>
+
+            <div class="modal-mode-tabs">
+              <button
+                type="button"
+                class="mode-tab-btn"
+                data-testid="tab-mode-glb"
+                [class.active]="uploadMode() === 'glb'"
+                [disabled]="isUploading()"
+                (click)="switchUploadMode('glb')"
+              >
+                📦 {{ i18n.t('furniture.modeGlb') }}
+              </button>
+              <button
+                type="button"
+                class="mode-tab-btn"
+                data-testid="tab-mode-ai"
+                [class.active]="uploadMode() === 'ai'"
+                [disabled]="isUploading()"
+                (click)="switchUploadMode('ai')"
+              >
+                ✨ {{ i18n.t('furniture.modeAi') }}
+              </button>
             </div>
 
             @if (uploadError()) {
@@ -234,41 +337,117 @@ const CATEGORY_ICONS: Record<FurnitureCategory, string> = {
                 </div>
               </div>
 
-              <div class="form-row">
-                <label>ملف النموذج ثلاثي الأبعاد (.glb) *</label>
-                <input
-                  type="file"
-                  accept=".glb,model/gltf-binary"
-                  class="input-control"
-                  (change)="onGlbSelected($event)"
-                />
-                @if (selectedGlbFile(); as glb) {
-                  <small class="hint-txt ltr">{{ glb.name }} ({{ formatSizeMb(glb.size) }})</small>
-                  @if (isLargeGlb(glb.size)) {
-                    <div class="advisory-pill" data-testid="upload-large-glb-advisory">
-                      ⚠️ {{ i18n.t('furniture.mobileAdvisory') }}
-                    </div>
+              @if (uploadMode() === 'glb') {
+                <div class="form-row">
+                  <label>ملف النموذج ثلاثي الأبعاد (.glb) *</label>
+                  <input
+                    type="file"
+                    accept=".glb,model/gltf-binary"
+                    class="input-control"
+                    (change)="onGlbSelected($event)"
+                  />
+                  @if (selectedGlbFile(); as glb) {
+                    <small class="hint-txt ltr">{{ glb.name }} ({{ formatSizeMb(glb.size) }})</small>
+                    @if (isLargeGlb(glb.size)) {
+                      <div class="advisory-pill" data-testid="upload-large-glb-advisory">
+                        ⚠️ {{ i18n.t('furniture.mobileAdvisory') }}
+                      </div>
+                    }
                   }
-                }
-              </div>
+                </div>
 
-              <div class="form-row">
-                <label>صورة مصغرة اختيارية (PNG / WebP / JPG ≤ 2 MB)</label>
-                <input
-                  type="file"
-                  accept=".png,.webp,.jpg,.jpeg,image/png,image/webp,image/jpeg"
-                  class="input-control"
-                  (change)="onThumbnailSelected($event)"
-                />
-                @if (selectedThumbFile(); as thumb) {
-                  <small class="hint-txt ltr">{{ thumb.name }} ({{ formatSizeMb(thumb.size) }})</small>
+                <div class="form-row">
+                  <label>صورة مصغرة اختيارية (PNG / WebP / JPG ≤ 2 MB)</label>
+                  <input
+                    type="file"
+                    accept=".png,.webp,.jpg,.jpeg,image/png,image/webp,image/jpeg"
+                    class="input-control"
+                    (change)="onThumbnailSelected($event)"
+                  />
+                  @if (selectedThumbFile(); as thumb) {
+                    <small class="hint-txt ltr">{{ thumb.name }} ({{ formatSizeMb(thumb.size) }})</small>
+                  }
+                </div>
+              } @else {
+                <div class="form-row">
+                  <label>نمط الإدخال بالصور *</label>
+                  <div class="view-mode-toggle">
+                    <button
+                      type="button"
+                      class="chip-btn"
+                      data-testid="ai-viewmode-single"
+                      [class.active]="aiViewMode() === 'SingleView'"
+                      [disabled]="isUploading()"
+                      (click)="setAiViewMode('SingleView')"
+                    >
+                      {{ i18n.t('furniture.aiSingleView') }}
+                    </button>
+                    <button
+                      type="button"
+                      class="chip-btn"
+                      data-testid="ai-viewmode-multi"
+                      [class.active]="aiViewMode() === 'MultiView'"
+                      [disabled]="isUploading()"
+                      (click)="setAiViewMode('MultiView')"
+                    >
+                      {{ i18n.t('furniture.aiMultiView') }}
+                    </button>
+                  </div>
+                </div>
+
+                @if (aiViewMode() === 'SingleView') {
+                  <div class="form-row">
+                    <label>{{ i18n.t('furniture.views.single') }} (PNG / WebP / JPG ≤ 10 MB) *</label>
+                    <input
+                      type="file"
+                      accept=".png,.webp,.jpg,.jpeg,image/png,image/webp,image/jpeg"
+                      class="input-control"
+                      data-testid="ai-file-single"
+                      [disabled]="isUploading()"
+                      (change)="onAiImageSelected('single', $event)"
+                    />
+                    @if (aiImages()['single']; as singleFile) {
+                      <small class="hint-txt ltr">{{ singleFile.name }} ({{ formatSizeMb(singleFile.size) }})</small>
+                    }
+                  </div>
+                } @else {
+                  <div class="multi-view-grid">
+                    @for (viewKey of multiViewKeys; track viewKey) {
+                      <div class="view-slot">
+                        <label>{{ i18n.t('furniture.views.' + viewKey) }}</label>
+                        <input
+                          type="file"
+                          accept=".png,.webp,.jpg,.jpeg,image/png,image/webp,image/jpeg"
+                          class="input-control"
+                          [attr.data-testid]="'ai-file-' + viewKey"
+                          [disabled]="isUploading()"
+                          (change)="onAiImageSelected(viewKey, $event)"
+                        />
+                        @if (aiImages()[viewKey]; as f) {
+                          <div class="slot-file-meta">
+                            <small class="hint-txt ltr">{{ f.name }} ({{ formatSizeMb(f.size) }})</small>
+                            <button type="button" class="btn-clear-slot" (click)="clearAiImage(viewKey)">✕</button>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                  <small class="hint-txt">اختر من 2 إلى 4 صور لرفع دقة النموذج ثلاثي الأبعاد (تم اختيار {{ multiViewCount() }}).</small>
                 }
-              </div>
+
+                @if (aiUploadProgressText()) {
+                  <div class="advisory-pill" data-testid="ai-upload-progress">{{ aiUploadProgressText() }}</div>
+                }
+              }
 
               <div class="box-foot">
-                <button type="button" class="btn btn-secondary" (click)="closeUploadModal()">إلغاء</button>
-                <button type="submit" class="btn btn-primary" [disabled]="isUploading()">
-                  {{ isUploading() ? 'جاري الرفع...' : 'رفع وحفظ' }}
+                <button type="button" class="btn btn-secondary" [disabled]="isUploading()" (click)="closeUploadModal()">إلغاء</button>
+                <button type="submit" class="btn btn-primary" data-testid="submit-furniture-modal-btn" [disabled]="isUploading()">
+                  @if (isUploading()) {
+                    <span>جاري الرفع...</span>
+                  } @else {
+                    <span>{{ uploadMode() === 'glb' ? 'رفع وحفظ' : i18n.t('furniture.aiGenerateBtn') }}</span>
+                  }
                 </button>
               </div>
             </form>
@@ -338,6 +517,25 @@ const CATEGORY_ICONS: Record<FurnitureCategory, string> = {
   styles: [`
     .furniture-page { display: flex; flex-direction: column; gap: 1rem; }
     .page-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; h1 { font-size: 1.45rem; margin: 0; } }
+    .header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .ai-queue-card { display: flex; flex-direction: column; gap: 0.75rem; }
+    .queue-header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; h2 { font-size: 1.02rem; margin: 0; } }
+    .queue-list { display: flex; flex-direction: column; gap: 0.5rem; }
+    .queue-row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.65rem 0.8rem; border-radius: 0.5rem; background: #0f172a; border: 1px solid var(--border-color); }
+    .queue-main { display: flex; flex-direction: column; gap: 0.3rem; flex: 1; min-width: 220px; }
+    .queue-title-line { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+    .queue-error { font-size: 0.76rem; color: #fca5a5; }
+    .queue-actions { display: flex; align-items: center; gap: 0.45rem; }
+    .modal-mode-tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.4rem; padding: 0.75rem 1.25rem 0; }
+    .mode-tab-btn {
+      padding: 0.5rem 0.75rem; border-radius: 0.45rem; border: 1px solid var(--border-color); background: #0f172a; color: var(--text-muted); font-size: 0.8rem; font-weight: 700;
+      &.active { background: var(--primary); color: var(--brand-primary-contrast, #0f172a); border-color: var(--primary); }
+    }
+    .view-mode-toggle { display: flex; gap: 0.45rem; flex-wrap: wrap; }
+    .multi-view-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem; }
+    .view-slot { display: flex; flex-direction: column; gap: 0.25rem; background: #0f172a; padding: 0.5rem; border-radius: 0.45rem; border: 1px solid var(--border-color); label { font-size: 0.74rem; font-weight: 600; color: var(--text-main); } }
+    .slot-file-meta { display: flex; justify-content: space-between; align-items: center; gap: 0.25rem; }
+    .btn-clear-slot { color: #f87171; font-size: 0.75rem; padding: 0.1rem 0.3rem; }
     .title-row { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
     .role-pill { font-size: 0.72rem; background: rgba(14,165,233,0.15); color: #38bdf8; border: 1px solid rgba(14,165,233,0.35); padding: 0.15rem 0.55rem; border-radius: 9999px; font-weight: 700; }
     .subtitle { font-size: 0.84rem; color: var(--text-muted); margin: 0.25rem 0 0; }
@@ -378,13 +576,14 @@ const CATEGORY_ICONS: Record<FurnitureCategory, string> = {
     .py-5 { padding: 1.5rem 0; }
   `]
 })
-export class FurnitureCatalogComponent implements OnInit {
+export class FurnitureCatalogComponent implements OnInit, OnDestroy {
   private readonly furnitureService = inject(FurnitureService);
   private readonly route = inject(ActivatedRoute);
   readonly authService = inject(AuthService);
   readonly i18n = inject(I18nService);
 
   readonly categories = FURNITURE_CATEGORIES;
+  readonly multiViewKeys = MULTI_VIEW_KEYS;
   readonly isAdminMode = signal<boolean>(Boolean(this.route.snapshot.data['adminMode']));
 
   readonly assets = signal<FurnitureAssetDto[]>([]);
@@ -400,7 +599,30 @@ export class FurnitureCatalogComponent implements OnInit {
     this.isAdminMode() ? this.authService.isSuperAdmin() : this.authService.isAdmin()
   );
 
+  // AI Generation Queue
+  readonly aiJobs = signal<FurnitureGenerationJobDto[]>([]);
+  readonly isLoadingJobs = signal(false);
+  readonly retryingJobId = signal<string | null>(null);
+  readonly hasActiveAiJobs = computed(() =>
+    this.aiJobs().some(
+      (j) =>
+        j.status === 'Uploading' ||
+        j.status === 'PendingProcessing' ||
+        j.status === 'Processing'
+    )
+  );
+  private activeJobIds = new Set<string>();
+  private jobsPollTimer: ReturnType<typeof setInterval> | null = null;
+
   readonly showUploadModal = signal(false);
+  readonly uploadMode = signal<'glb' | 'ai'>('glb');
+  readonly aiViewMode = signal<FurnitureJobViewMode>('SingleView');
+  readonly aiImages = signal<Partial<Record<FurnitureJobViewKey, File>>>({});
+  readonly aiUploadProgressText = signal<string | null>(null);
+  readonly multiViewCount = computed(() =>
+    MULTI_VIEW_KEYS.filter((k) => Boolean(this.aiImages()[k])).length
+  );
+
   readonly isUploading = signal(false);
   readonly uploadError = signal<string | null>(null);
   readonly selectedGlbFile = signal<File | null>(null);
@@ -432,6 +654,12 @@ export class FurnitureCatalogComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadCatalog();
+    this.loadAiJobs();
+  }
+
+  ngOnDestroy(): void {
+    this.stopJobsPolling();
+    if (this.toastTimer) clearTimeout(this.toastTimer);
   }
 
   loadCatalog(): void {
@@ -496,17 +724,157 @@ export class FurnitureCatalogComponent implements OnInit {
     return CATEGORY_ICONS[category as FurnitureCategory] || '🛋️';
   }
 
-  openUploadModal(): void {
+  openUploadModal(mode: 'glb' | 'ai' = 'glb'): void {
     this.uploadForm = { name: '', category: 'Sofa', width: 2.0, depth: 0.9, height: 0.85 };
+    this.uploadMode.set(mode);
+    this.aiViewMode.set('SingleView');
+    this.aiImages.set({});
+    this.aiUploadProgressText.set(null);
     this.selectedGlbFile.set(null);
     this.selectedThumbFile.set(null);
     this.uploadError.set(null);
     this.showUploadModal.set(true);
   }
 
+  switchUploadMode(mode: 'glb' | 'ai'): void {
+    this.uploadMode.set(mode);
+    this.uploadError.set(null);
+    this.aiUploadProgressText.set(null);
+  }
+
+  setAiViewMode(mode: FurnitureJobViewMode): void {
+    this.aiViewMode.set(mode);
+    this.uploadError.set(null);
+  }
+
+  onAiImageSelected(view: FurnitureJobViewKey, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    this.uploadError.set(null);
+    if (!file) {
+      this.clearAiImage(view);
+      return;
+    }
+    const err = validateAiFurnitureImage(file);
+    if (err) {
+      this.uploadError.set(err);
+      this.clearAiImage(view);
+      input.value = '';
+      return;
+    }
+    this.aiImages.update((map) => ({ ...map, [view]: file }));
+  }
+
+  clearAiImage(view: FurnitureJobViewKey): void {
+    this.aiImages.update((map) => {
+      const next = { ...map };
+      delete next[view];
+      return next;
+    });
+  }
+
+  loadAiJobs(silent = false): void {
+    if (!silent) this.isLoadingJobs.set(true);
+    this.furnitureService
+      .getJobs({ page: 1, pageSize: 20 }, this.isAdminMode())
+      .subscribe({
+        next: (res) => {
+          const items = res.items || [];
+          const completedFromActive = items.some(
+            (j) => j.status === 'Completed' && this.activeJobIds.has(j.id)
+          );
+
+          const nextActive = new Set<string>();
+          for (const j of items) {
+            if (
+              j.status === 'Uploading' ||
+              j.status === 'PendingProcessing' ||
+              j.status === 'Processing'
+            ) {
+              nextActive.add(j.id);
+            }
+          }
+          this.activeJobIds = nextActive;
+          this.aiJobs.set(items);
+          this.isLoadingJobs.set(false);
+
+          if (completedFromActive) {
+            this.loadCatalog();
+          }
+
+          if (nextActive.size > 0) {
+            this.startJobsPolling();
+          } else {
+            this.stopJobsPolling();
+          }
+        },
+        error: () => {
+          this.isLoadingJobs.set(false);
+        }
+      });
+  }
+
+  retryAiJob(jobId: string): void {
+    if (this.retryingJobId()) return;
+    this.retryingJobId.set(jobId);
+    this.furnitureService.retryJob(jobId, this.isAdminMode()).subscribe({
+      next: (updated) => {
+        this.retryingJobId.set(null);
+        this.activeJobIds.add(updated.id);
+        this.aiJobs.update((list) => {
+          const exists = list.some((item) => item.id === updated.id);
+          return exists
+            ? list.map((item) => (item.id === updated.id ? updated : item))
+            : [updated, ...list];
+        });
+        this.startJobsPolling();
+        this.showToast('تمت إعادة جدولة طلب التوليد بنجاح.', 'success');
+      },
+      error: (err) => {
+        this.retryingJobId.set(null);
+        this.showToast(extractApiErrorMessage(err, 'تعذر إعادة المحاولة'), 'error');
+      }
+    });
+  }
+
+  getJobStatusBadgeClass(status: string): string {
+    switch (status) {
+      case 'Completed':
+        return 'badge-success';
+      case 'Processing':
+      case 'PendingProcessing':
+        return 'badge-info';
+      case 'Uploading':
+        return 'badge-warning';
+      case 'Failed':
+        return 'badge-danger';
+      default:
+        return 'badge-secondary';
+    }
+  }
+
+  private startJobsPolling(): void {
+    if (this.jobsPollTimer) return;
+    this.jobsPollTimer = setInterval(() => {
+      if (this.hasActiveAiJobs()) {
+        this.loadAiJobs(true);
+      } else {
+        this.stopJobsPolling();
+      }
+    }, 10_000);
+  }
+
+  private stopJobsPolling(): void {
+    if (this.jobsPollTimer) {
+      clearInterval(this.jobsPollTimer);
+      this.jobsPollTimer = null;
+    }
+  }
+
   closeUploadModal(): void {
     this.showUploadModal.set(false);
     this.uploadError.set(null);
+    this.aiUploadProgressText.set(null);
   }
 
   onGlbSelected(event: Event): void {
@@ -548,14 +916,9 @@ export class FurnitureCatalogComponent implements OnInit {
   async submitUpload(): Promise<void> {
     this.uploadError.set(null);
     const name = this.uploadForm.name.trim();
-    const glb = this.selectedGlbFile();
 
     if (!name) {
       this.uploadError.set('يرجى إدخال اسم قطعة الأثاث.');
-      return;
-    }
-    if (!glb) {
-      this.uploadError.set('يرجى اختيار ملف .glb صالح.');
       return;
     }
 
@@ -564,6 +927,59 @@ export class FurnitureCatalogComponent implements OnInit {
     const h = Number(this.uploadForm.height);
     if (![w, d, h].every((n) => Number.isFinite(n) && n >= 0.05 && n <= 50)) {
       this.uploadError.set('الأبعاد المترية يجب أن تكون بين 0.05 و 50 متراً.');
+      return;
+    }
+
+    if (this.uploadMode() === 'ai') {
+      const viewMode = this.aiViewMode();
+      const images = this.aiImages();
+      if (viewMode === 'SingleView' && !images.single) {
+        this.uploadError.set('يرجى اختيار صورة واحدة صالحة للتوليد.');
+        return;
+      }
+      if (viewMode === 'MultiView') {
+        const count = MULTI_VIEW_KEYS.filter((k) => Boolean(images[k])).length;
+        if (count < 2 || count > 4) {
+          this.uploadError.set('وضع متعدد الزوايا يتطلب اختيار صورتين إلى 4 صور (أمام / خلف / يسار / يمين).');
+          return;
+        }
+      }
+
+      this.isUploading.set(true);
+      this.aiUploadProgressText.set('جاري إنشاء الطلب ورفع الصور إلى Google Drive...');
+      try {
+        const createdJob = await this.furnitureService.createAndUploadAiJob(
+          {
+            name,
+            category: this.uploadForm.category,
+            defaultWidthMeters: w,
+            defaultDepthMeters: d,
+            defaultHeightMeters: h,
+            viewMode,
+            images,
+            onProgress: (view, pct) => {
+              this.aiUploadProgressText.set(`جاري رفع صورة (${view}): ${pct}%`);
+            }
+          },
+          this.isAdminMode()
+        );
+        this.closeUploadModal();
+        this.showToast('تم إرسال الصور للمعالجة بنجاح!', 'success');
+        this.activeJobIds.add(createdJob.id);
+        this.aiJobs.update((list) => [createdJob, ...list.filter((j) => j.id !== createdJob.id)]);
+        this.startJobsPolling();
+      } catch (err: any) {
+        this.uploadError.set(extractApiErrorMessage(err, 'تعذر بدء توليد الأثاث بالذكاء الاصطناعي'));
+      } finally {
+        this.isUploading.set(false);
+        this.aiUploadProgressText.set(null);
+      }
+      return;
+    }
+
+    const glb = this.selectedGlbFile();
+    if (!glb) {
+      this.uploadError.set('يرجى اختيار ملف .glb صالح.');
       return;
     }
 
