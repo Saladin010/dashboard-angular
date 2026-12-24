@@ -74,26 +74,26 @@ export const routes: Routes = [
         data: { roles: ['Admin', 'Agent'] }
       },
       {
-        path: 'studio/property/:propertyId',
-        loadComponent: () => import('./features/studio/studio-wrapper.component').then(m => m.StudioWrapperComponent),
-        canActivate: [roleGuard],
-        data: { roles: ['Admin', 'Agent'] },
-        canDeactivate: [(component: StudioWrapperComponent) => component.canDeactivate()]
-      },
-      {
-        path: 'studio/:scanId',
-        loadComponent: () => import('./features/studio/studio-wrapper.component').then(m => m.StudioWrapperComponent),
-        canActivate: [roleGuard],
-        data: { roles: ['Admin', 'Agent'] },
-        canDeactivate: [(component: StudioWrapperComponent) => component.canDeactivate()]
-      },
-      {
         path: 'studio',
         loadComponent: () => import('./features/studio/studio-wrapper.component').then(m => m.StudioWrapperComponent),
         canActivate: [roleGuard],
         data: { roles: ['Admin', 'Agent'] }
       }
     ]
+  },
+  {
+    path: 'studio/property/:propertyId',
+    loadComponent: () => import('./features/studio/studio-wrapper.component').then(m => m.StudioWrapperComponent),
+    canActivate: [authGuard, roleGuard],
+    data: { roles: ['Admin', 'Agent'] },
+    canDeactivate: [(component: StudioWrapperComponent) => component.canDeactivate()]
+  },
+  {
+    path: 'studio/:scanId',
+    loadComponent: () => import('./features/studio/studio-wrapper.component').then(m => m.StudioWrapperComponent),
+    canActivate: [authGuard, roleGuard],
+    data: { roles: ['Admin', 'Agent'] },
+    canDeactivate: [(component: StudioWrapperComponent) => component.canDeactivate()]
   },
   {
     path: '**',

@@ -127,7 +127,7 @@ const MAX_OFFSET_CM = 200;
   `,
   styles: [`
     :host { display:block; }
-    .dk-panel { display:flex; flex-direction:column; gap:.46rem; background:#141312; border:1px solid #ffffff14; border-radius:8px; padding:.6rem; }
+    .dk-panel { display:flex; flex-direction:column; gap:.42rem; background:#141312; border:1px solid #ffffff14; border-radius:8px; padding:.55rem; }
     .dk-head { display:flex; justify-content:space-between; align-items:center; }
     .dk-title { font-size:.73rem; font-weight:500; color:#eeeae3; }
     .dk-warn { display:flex; flex-direction:column; gap:.35rem; background:#f2a33a17; border:1px solid #f2a33a52; border-radius:7px; padding:.45rem; font-size:.69rem; color:#fcd34d; line-height:1.35; }

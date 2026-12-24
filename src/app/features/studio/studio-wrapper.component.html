@@ -1,118 +1,6 @@
-<div class="st-wrap stk" [attr.dir]="i18n.dir()">
-  <!-- Compact Top Command Bar -->
-  <header class="st-head st-card stk tight">
-    <div class="fx head-main">
-      <div class="fx head-left min-0">
-        <a [routerLink]="studioMode() === 'assembly' ? '/properties' : '/scans'" class="st-btn bt sm">
-          <svg class="ico-xs ref-dir-flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6 6-6-6 6-6" /></svg>
-          <span>{{ studioMode() === 'assembly' ? (i18n.isRtl() ? 'العقارات' : 'Properties') : (i18n.isRtl() ? 'المسوحات' : 'Scans') }}</span>
-        </a>
-
-        <div class="stk tight min-0 title-box">
-          <h1 class="st-title" dir="auto">
-            @if (studioMode() === 'assembly') {
-              {{ assemblyStudio()?.propertyTitle || (i18n.isRtl() ? 'جاري التحميل...' : 'Loading...') }}
-            } @else if (studioMode() === 'picker') {
-              {{ i18n.isRtl() ? 'استوديو التجميع 3D' : '3D Assembly Studio' }}
-            } @else {
-              {{ i18n.isRtl() ? 'محرر المشهد 3D' : '3D Scene Editor' }}
-            }
-          </h1>
-
-          @if (studioMode() === 'assembly') {
-            <div class="fx badges">
-              <span class="tag" [class.is-ok]="assemblyStatus() === 'Published'">
-                <span class="s-dot" aria-hidden="true"></span>
-                <span>{{ assemblyStatus() === 'Published' ? (i18n.isRtl() ? 'منشور' : 'Published') : (i18n.isRtl() ? 'مسودة' : 'Draft') }}</span>
-              </span>
-              <span class="tag is-info mono tab">v{{ expectedVersion() }}</span>
-              <span class="tag tab" [class.is-warn]="isOverBudget()">
-                {{ i18n.isRtl() ? 'الغرف' : 'Rooms' }} {{ assembledRooms().length }}/{{ MAX_ROOMS_BUDGET }} · {{ formatTriangles(estimatedTriangles()) }}/2M
-              </span>
-              @if (isDirty()) {
-                <span class="tag is-warn"><span class="s-dot is-amber" aria-hidden="true"></span><span>{{ i18n.isRtl() ? 'غير محفوظ' : 'Unsaved' }}</span></span>
-              }
-            </div>
-          } @else if (studioMode() === 'legacy') {
-            <div class="fx badges">
-              <span class="tag is-info mono iso">{{ scanId() || '—' }}</span>
-              <span class="tag is-ok mono tab">v{{ expectedVersion() }}</span>
-              @if (scanPreview()?.status) { <span class="tag is-warn">{{ scanPreview()?.status }}</span> }
-            </div>
-          }
-        </div>
-      </div>
-
-      <div class="fx head-acts">
-        @if (studioMode() === 'assembly') {
-          <button type="button" class="st-btn bt sm" (click)="previewOpen.set(!previewOpen())">
-            <svg class="ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" /></svg>
-            <span>{{ previewOpen() ? (i18n.isRtl() ? 'المحرر' : 'Editor') : (i18n.isRtl() ? 'معاينة' : 'Preview') }}</span>
-          </button>
-          <button type="button" class="st-btn bt sm" data-testid="save-draft-btn" [disabled]="saving() || publishing() || loading() || !propertyId()" (click)="saveAssembly()">
-            <svg class="ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2ZM17 21v-8H7v8M7 3v5h8" /></svg>
-            <span>{{ saving() ? (i18n.isRtl() ? 'جاري الحفظ...' : 'Saving...') : (i18n.isRtl() ? 'حفظ المسودة' : 'Save Draft') }}</span>
-          </button>
-          <button type="button" class="st-btn bt sm" [disabled]="saving() || publishing() || loading() || !propertyId() || !hasVisibleAssemblyRoom()" (click)="publishAssembly()">
-            <span>{{ publishing() ? (i18n.isRtl() ? 'جاري النشر...' : 'Publishing...') : (i18n.isRtl() ? 'نشر الجولة' : 'Publish') }}</span>
-          </button>
-          <button type="button" class="st-cta bt sm" data-testid="save-publish-copy-btn" [disabled]="saving() || publishing() || loading() || !propertyId() || !hasVisibleAssemblyRoom()" (click)="savePublishAndCopyLink()">
-            <span class="cta-dot" aria-hidden="true"></span>
-            <span>{{ publishing() ? (i18n.isRtl() ? 'جاري النشر...' : 'Publishing...') : (i18n.isRtl() ? 'نشر ونسخ الرابط' : 'Publish & Copy') }}</span>
-          </button>
-        } @else if (studioMode() === 'legacy') {
-          <button type="button" class="st-btn bt sm" (click)="previewOpen.set(!previewOpen())">{{ previewOpen() ? (i18n.isRtl() ? 'المحرر' : 'Editor') : (i18n.isRtl() ? 'معاينة' : 'Preview') }}</button>
-          <button type="button" class="st-cta bt sm" [disabled]="saving() || loading() || !scanId()" (click)="saveSceneConfig()">
-            <span class="cta-dot" aria-hidden="true"></span>
-            <span>{{ saving() ? (i18n.isRtl() ? 'جاري الحفظ...' : 'Saving...') : (i18n.isRtl() ? 'حفظ المشهد' : 'Save Scene') }}</span>
-          </button>
-        }
-      </div>
-    </div>
-
-    <!-- Conflict Banner (409 Optimistic Concurrency) -->
-    @if (conflictError()) {
-      <div class="alert-bar is-bad fx" role="alert" data-testid="conflict-banner">
-        <div class="fx min-0 flex-1">
-          <svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" /></svg>
-          <div class="stk tight min-0">
-            <strong>{{ i18n.isRtl() ? 'تعارض في الإصدار (409)' : 'Version Conflict (409)' }}</strong>
-            <span class="xs">{{ conflictError() }}</span>
-          </div>
-        </div>
-        <div class="fx">
-          @if (studioMode() === 'assembly' && isDirty()) {
-            <button type="button" class="st-cta bt sm" data-testid="conflict-refresh-save-btn" [disabled]="conflictActionInFlight()" (click)="refreshVersionAndSaveEdits()">{{ i18n.isRtl() ? 'تحديث وحفظ تعديلاتي' : 'Refresh & Save' }}</button>
-            <button type="button" class="st-btn bt sm is-warn" data-testid="conflict-discard-reload-btn" [disabled]="conflictActionInFlight()" (click)="reloadLatestVersion()">{{ i18n.isRtl() ? 'تحميل أحدث نسخة' : 'Discard & Reload' }}</button>
-          } @else {
-            <button type="button" class="st-btn bt sm is-warn" data-testid="conflict-reload-only-btn" [disabled]="conflictActionInFlight()" (click)="reloadLatestVersion()">{{ i18n.isRtl() ? 'إعادة تحميل' : 'Reload Latest' }}</button>
-          }
-        </div>
-      </div>
-    }
-
-    @if (saveSuccess()) { <div class="alert-bar is-ok">{{ i18n.isRtl() ? 'تم الحفظ بنجاح (v' + expectedVersion() + ')' : 'Saved successfully (v' + expectedVersion() + ')' }}</div> }
-    @if (publishSuccess()) { <div class="alert-bar is-ok">{{ publishSuccess() }}</div> }
-    @if (linkCopiedToast(); as copiedUrl) { <div class="alert-bar is-ok" data-testid="link-copied-toast">{{ i18n.isRtl() ? 'تم نسخ رابط الجولة:' : 'Copied link:' }} <span class="mono ltr iso">{{ copiedUrl }}</span></div> }
-    @if (manualCopyUrl(); as copyUrl) {
-      <div class="alert-bar is-info fx" data-testid="manual-copy-fallback">
-        <span>{{ i18n.isRtl() ? 'انسخ الرابط يدوياً:' : 'Copy link manually:' }}</span>
-        <input type="text" readonly dir="ltr" class="st-in mono flex-1" [value]="copyUrl" (click)="$any($event.target).select()" />
-      </div>
-    }
-    @if (shareCopyError(); as copyErr) {
-      <div class="alert-bar is-bad fx" data-testid="share-copy-error">
-        <span>{{ copyErr }}</span>
-        <button type="button" class="st-btn bt sm" data-testid="retry-copy-link-btn" [disabled]="publishing()" (click)="retryCopyShareLink()">{{ i18n.isRtl() ? 'إعادة المحاولة' : 'Retry Copy' }}</button>
-      </div>
-    }
-    @if (doorwayGapWarning(); as gapWarn) { <div class="alert-bar is-warn" data-testid="doorway-gap-warning">{{ gapWarn }}</div> }
-    @if (spawnSavedToast()) { <div class="alert-bar is-info">{{ i18n.isRtl() ? 'تم تعيين نقطة هبوط الغرفة الحالية.' : 'Room spawn pose saved.' }}</div> }
-    @if (error()) { <div class="alert-bar is-bad">{{ error() }}</div> }
-  </header>
-
+<div class="st-root" [attr.dir]="i18n.dir()" [class.is-picker]="studioMode() === 'picker'">
   @if (studioMode() === 'picker') {
-    <!-- Editorial Property Picker Landing State -->
+    <!-- Property Picker Landing State (inside LayoutComponent) -->
     <section class="st-card picker-stage stk">
       <div class="stk tight picker-head">
         <div class="eyebrow type-eyebrow fx" appRevealOnScroll [revealStaggerIndex]="0">
@@ -127,6 +15,8 @@
           @else { Assemble .glb rooms across scan sessions, calibrate metric scale, and stage furniture in one tour. }
         </p>
       </div>
+
+      @if (error()) { <div class="alert-bar is-bad">{{ error() }}</div> }
 
       <select class="st-in st-sel picker-sel" (change)="onSelectAvailableProperty($any($event.target).value)">
         <option value="">{{ i18n.isRtl() ? '-- اختر عقاراً --' : '-- Choose Property --' }}</option>
@@ -154,46 +44,10 @@
       </div>
     </section>
   } @else {
-    <!-- Split Studio Workspace -->
-    <div class="st-body">
-      <!-- Viewport Stage -->
-      <main class="vp-pane st-card">
-        @if (loading()) {
-          <div class="vp-loader stk">
-            <div class="spinner"></div>
-            <span class="muted sm">{{ i18n.isRtl() ? 'جاري تحميل المشهد ثلاثي الأبعاد...' : 'Loading 3D viewport...' }}</span>
-          </div>
-        }
-
-        @if (studioMode() === 'assembly' && !loading()) {
-          <div class="gizmo-bar fx" role="toolbar" [attr.aria-label]="i18n.isRtl() ? 'أدوات التحويل' : '3D transform tools'">
-            <button type="button" class="gizmo-btn" [class.active]="gizmoMode() === 'translate'" (click)="setGizmoMode('translate')">
-              <svg class="ico-xs" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20m-10-10-3 3m3-3 3 3m-3 17-3-3m3 3 3-3M2 12l3-3m-3 3 3 3m17-3-3-3m3 3-3 3" /></svg>
-              <span>{{ i18n.isRtl() ? 'تحريك' : 'Move' }}</span>
-            </button>
-            <button type="button" class="gizmo-btn" [class.active]="gizmoMode() === 'rotate'" (click)="setGizmoMode('rotate')">
-              <svg class="ico-xs" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0 0V3m0 5h5" /></svg>
-              <span>{{ i18n.isRtl() ? 'تدوير' : 'Rotate' }}</span>
-            </button>
-            <button type="button" class="gizmo-btn" [class.active]="gizmoMode() === 'scale'" (click)="setGizmoMode('scale')">
-              <svg class="ico-xs" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
-              <span>{{ i18n.isRtl() ? 'مقياس' : 'Scale' }}</span>
-            </button>
-            <button type="button" class="gizmo-btn" [class.active]="gizmoMode() === 'none'" (click)="setGizmoMode('none')">
-              <svg class="ico-xs" viewBox="0 0 24 24"><path d="m3 3 7 18 2.5-7.5L20 11 3 3Z" /></svg>
-              <span>{{ i18n.isRtl() ? 'اختيار' : 'Select' }}</span>
-            </button>
-            <button type="button" class="gizmo-btn" data-testid="topdown-toggle-btn" [class.active]="topDownMode()" (click)="toggleTopDownMode()">
-              <svg class="ico-xs" viewBox="0 0 24 24"><path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3Zm0-15v15m6-12v15" /></svg>
-              <span>{{ i18n.isRtl() ? 'مخطط 2D' : 'Top-Down' }}</span>
-            </button>
-          </div>
-
-          @if (assemblyLoadProgress(); as prog) {
-            <div class="prog-pill tab">{{ i18n.isRtl() ? 'تحميل الغرف' : 'Loading rooms' }} ({{ prog.loaded }}/{{ prog.total }})</div>
-          }
-        }
-
+    <!-- Full-Viewport Spatial Workspace (100vw × 100dvh, Zero Outer Scrollbars) -->
+    <div class="st-full">
+      <!-- 3D Viewport Layer -->
+      <main class="vp-stage">
         @if (previewOpen()) {
           <iframe #viewerFrame [src]="previewUrl()" class="vp-iframe" title="Tour preview" allow="fullscreen"></iframe>
         }
@@ -207,19 +61,132 @@
           (load)="onIframeLoaded()">
         </iframe>
 
+        @if (loading()) {
+          <div class="vp-loader stk">
+            <div class="spinner"></div>
+            <span class="muted sm">{{ i18n.isRtl() ? 'جاري تحميل المشهد ثلاثي الأبعاد...' : 'Loading 3D viewport...' }}</span>
+          </div>
+        }
+
+        @if (assemblyLoadProgress(); as prog) {
+          <div class="prog-pill tab">{{ i18n.isRtl() ? 'تحميل الغرف' : 'Loading rooms' }} ({{ prog.loaded }}/{{ prog.total }})</div>
+        }
+
         @if (isPlacingHotspot()) {
           <div class="place-bar fx">
             <span class="s-dot is-amber" aria-hidden="true"></span>
             <span>{{ i18n.isRtl() ? 'انقر داخل المشهد لوضع البوابة (Esc للإلغاء)' : 'Click inside the 3D scene to place hotspot (Esc to cancel)' }}</span>
-            <button type="button" class="st-btn bt sm" (click)="cancelHotspotPlacement()">{{ i18n.isRtl() ? 'إلغاء' : 'Cancel' }}</button>
+            <button type="button" class="st-btn bt xs-btn" (click)="cancelHotspotPlacement()">{{ i18n.isRtl() ? 'إلغاء' : 'Cancel' }}</button>
           </div>
         }
       </main>
 
-      <!-- Architectural 3-Tab Inspector Sidebar -->
-      <aside class="side-pane st-card stk">
+      <!-- Slim Floating Top Bar (52px, Frosted Obsidian Glass) -->
+      <header class="top-bar glass fx nowrap sp" role="banner">
+        <div class="fx nowrap min-0 top-start">
+          <a [routerLink]="studioMode() === 'assembly' ? '/properties' : '/scans'" class="st-btn bt sm">
+            <svg class="ico-xs ref-dir-flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6 6-6-6 6-6" /></svg>
+            <span class="hide-xs">{{ studioMode() === 'assembly' ? (i18n.isRtl() ? 'العقارات' : 'Properties') : (i18n.isRtl() ? 'المسوحات' : 'Scans') }}</span>
+          </a>
+
+          <h1 class="st-title" dir="auto">
+            @if (studioMode() === 'assembly') {
+              {{ assemblyStudio()?.propertyTitle || (i18n.isRtl() ? 'جاري التحميل...' : 'Loading...') }}
+            } @else {
+              {{ i18n.isRtl() ? 'محرر المشهد 3D' : '3D Scene Editor' }}
+            }
+          </h1>
+
+          @if (studioMode() === 'assembly') {
+            <span class="tag" [class.is-ok]="assemblyStatus() === 'Published'">
+              <span class="s-dot" aria-hidden="true"></span>
+              <span>{{ assemblyStatus() === 'Published' ? (i18n.isRtl() ? 'منشور' : 'Published') : (i18n.isRtl() ? 'مسودة' : 'Draft') }}</span>
+            </span>
+            <span class="tag is-info mono tab hide-sm">v{{ expectedVersion() }}</span>
+            <span class="tag tab hide-md" [class.is-warn]="isOverBudget()">
+              {{ i18n.isRtl() ? 'الغرف' : 'Rooms' }} {{ assembledRooms().length }}/{{ MAX_ROOMS_BUDGET }} · {{ formatTriangles(estimatedTriangles()) }}/2M
+            </span>
+            @if (isDirty()) {
+              <span class="tag is-warn" data-testid="dirty-badge"><span class="s-dot is-amber" aria-hidden="true"></span><span class="hide-sm">{{ i18n.isRtl() ? 'غير محفوظ' : 'Unsaved' }}</span></span>
+            }
+          } @else {
+            <span class="tag is-info mono iso hide-sm">{{ scanId() || '—' }}</span>
+            <span class="tag is-ok mono tab">v{{ expectedVersion() }}</span>
+          }
+        </div>
+
+        <div class="fx nowrap top-end">
+          @if (studioMode() === 'assembly') {
+            <button type="button" class="st-btn bt sm" (click)="previewOpen.set(!previewOpen())">
+              <svg class="ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" /></svg>
+              <span class="hide-xs">{{ previewOpen() ? (i18n.isRtl() ? 'المحرر' : 'Editor') : (i18n.isRtl() ? 'معاينة' : 'Preview') }}</span>
+            </button>
+            <button type="button" class="st-btn bt sm" data-testid="save-draft-btn" [disabled]="saving() || publishing() || loading() || !propertyId()" (click)="saveAssembly()">
+              <svg class="ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2ZM17 21v-8H7v8M7 3v5h8" /></svg>
+              <span class="hide-xs">{{ saving() ? (i18n.isRtl() ? 'حفظ...' : 'Saving...') : (i18n.isRtl() ? 'حفظ' : 'Save') }}</span>
+            </button>
+            <button type="button" class="st-btn bt sm hide-md" [disabled]="saving() || publishing() || loading() || !propertyId() || !hasVisibleAssemblyRoom()" (click)="publishAssembly()">
+              <span>{{ publishing() ? (i18n.isRtl() ? 'نشر...' : 'Publishing...') : (i18n.isRtl() ? 'نشر' : 'Publish') }}</span>
+            </button>
+            <button type="button" class="st-cta bt sm" data-testid="save-publish-copy-btn" [disabled]="saving() || publishing() || loading() || !propertyId() || !hasVisibleAssemblyRoom()" (click)="savePublishAndCopyLink()">
+              <span class="cta-dot" aria-hidden="true"></span>
+              <span class="hide-xs">{{ publishing() ? (i18n.isRtl() ? 'جاري النشر...' : 'Publishing...') : (i18n.isRtl() ? 'نشر ونسخ الرابط' : 'Publish & Copy') }}</span>
+              <span class="show-xs">{{ publishing() ? (i18n.isRtl() ? 'نشر...' : 'Publishing...') : (i18n.isRtl() ? 'نشر' : 'Publish') }}</span>
+            </button>
+          } @else {
+            <button type="button" class="st-btn bt sm" (click)="previewOpen.set(!previewOpen())">{{ previewOpen() ? (i18n.isRtl() ? 'المحرر' : 'Editor') : (i18n.isRtl() ? 'معاينة' : 'Preview') }}</button>
+            <button type="button" class="st-cta bt sm" [disabled]="saving() || loading() || !scanId()" (click)="saveSceneConfig()">
+              <span class="cta-dot" aria-hidden="true"></span>
+              <span>{{ saving() ? (i18n.isRtl() ? 'جاري الحفظ...' : 'Saving...') : (i18n.isRtl() ? 'حفظ المشهد' : 'Save Scene') }}</span>
+            </button>
+          }
+        </div>
+      </header>
+
+      <!-- Floating Alerts Stack (directly below top bar) -->
+      @if (conflictError() || saveSuccess() || publishSuccess() || linkCopiedToast() || manualCopyUrl() || shareCopyError() || doorwayGapWarning() || spawnSavedToast() || error()) {
+        <div class="toast-stack stk tight">
+          @if (conflictError()) {
+            <div class="alert-bar is-bad glass fx" role="alert" data-testid="conflict-banner">
+              <div class="fx min-0 flex-1 nowrap">
+                <svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" /></svg>
+                <div class="stk tight min-0"><strong>{{ i18n.isRtl() ? 'تعارض في الإصدار (409)' : 'Version Conflict (409)' }}</strong><span class="xs">{{ conflictError() }}</span></div>
+              </div>
+              <div class="fx nowrap">
+                @if (studioMode() === 'assembly' && isDirty()) {
+                  <button type="button" class="st-cta bt xs-btn" data-testid="conflict-refresh-save-btn" [disabled]="conflictActionInFlight()" (click)="refreshVersionAndSaveEdits()">{{ i18n.isRtl() ? 'تحديث وحفظ' : 'Refresh & Save' }}</button>
+                  <button type="button" class="st-btn bt xs-btn is-warn" data-testid="conflict-discard-reload-btn" [disabled]="conflictActionInFlight()" (click)="reloadLatestVersion()">{{ i18n.isRtl() ? 'تجاهل وتحميل' : 'Discard & Reload' }}</button>
+                } @else {
+                  <button type="button" class="st-btn bt xs-btn is-warn" data-testid="conflict-reload-only-btn" [disabled]="conflictActionInFlight()" (click)="reloadLatestVersion()">{{ i18n.isRtl() ? 'إعادة تحميل' : 'Reload Latest' }}</button>
+                }
+              </div>
+            </div>
+          }
+          @if (saveSuccess()) { <div class="alert-bar is-ok glass">{{ i18n.isRtl() ? 'تم الحفظ بنجاح (v' + expectedVersion() + ')' : 'Saved successfully (v' + expectedVersion() + ')' }}</div> }
+          @if (publishSuccess()) { <div class="alert-bar is-ok glass">{{ publishSuccess() }}</div> }
+          @if (linkCopiedToast(); as copiedUrl) { <div class="alert-bar is-ok glass" data-testid="link-copied-toast">{{ i18n.isRtl() ? 'تم نسخ رابط الجولة:' : 'Copied link:' }} <span class="mono ltr iso">{{ copiedUrl }}</span></div> }
+          @if (manualCopyUrl(); as copyUrl) {
+            <div class="alert-bar is-info glass fx nowrap" data-testid="manual-copy-fallback">
+              <span>{{ i18n.isRtl() ? 'انسخ الرابط يدوياً:' : 'Copy link manually:' }}</span>
+              <input type="text" readonly dir="ltr" class="st-in sm-in mono flex-1" [value]="copyUrl" (click)="$any($event.target).select()" />
+            </div>
+          }
+          @if (shareCopyError(); as copyErr) {
+            <div class="alert-bar is-bad glass fx nowrap" data-testid="share-copy-error">
+              <span>{{ copyErr }}</span>
+              <button type="button" class="st-btn bt xs-btn" data-testid="retry-copy-link-btn" [disabled]="publishing()" (click)="retryCopyShareLink()">{{ i18n.isRtl() ? 'إعادة المحاولة' : 'Retry Copy' }}</button>
+            </div>
+          }
+          @if (doorwayGapWarning(); as gapWarn) { <div class="alert-bar is-warn glass" data-testid="doorway-gap-warning">{{ gapWarn }}</div> }
+          @if (spawnSavedToast()) { <div class="alert-bar is-info glass">{{ i18n.isRtl() ? 'تم تعيين نقطة هبوط الغرفة الحالية.' : 'Room spawn pose saved.' }}</div> }
+          @if (error()) { <div class="alert-bar is-bad glass">{{ error() }}</div> }
+        </div>
+      }
+
+      <!-- Collapsible Floating Inspector Drawer (344px, GPU Slide) -->
+      <aside class="inspector-drawer glass stk" [class.is-open]="inspectorOpen()" [attr.aria-hidden]="!inspectorOpen()" data-testid="studio-inspector-drawer">
         @if (studioMode() === 'assembly') {
-          <div class="tabs-bar" role="tablist">
+          <div class="tabs-bar sticky-tabs" role="tablist">
             <button type="button" role="tab" class="tab-btn" data-testid="studio-tab-rooms" [class.active]="activeStudioTab() === 'rooms'" (click)="switchStudioTab('rooms')">
               <svg class="ico-xs" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9Z" /></svg>
               <span>{{ i18n.t('studio.tabs.rooms') }}</span>
@@ -235,229 +202,384 @@
             </button>
           </div>
 
-          <!-- Rooms Tab -->
-          <div [hidden]="activeStudioTab() !== 'rooms'" class="stk">
-            <section class="sec stk tight">
-              <h3 class="sec-t">{{ i18n.isRtl() ? '1. جلسات المسح والغرف' : '1. Scan Sessions & Rooms' }}</h3>
-              @for (session of sessions(); track session.scanJobId) {
-                <div class="acc-card">
-                  <button type="button" class="acc-head fx" (click)="toggleSessionAccordion(session.scanJobId)">
-                    <div class="stk tight min-0">
-                      <span class="xs strong">{{ session.captureMode === 'RoomByRoom' ? (i18n.isRtl() ? 'غرفة بغرفة' : 'Room by Room') : (i18n.isRtl() ? 'جولة متصلة' : 'Walkthrough') }} · <span class="tab">{{ session.createdAt | date:'shortDate' }}</span></span>
-                      <span class="muted xxs tab"><span class="iso ltr">{{ session.completedGlbRoomsCount }} GLB</span> · {{ session.status }}</span>
-                    </div>
-                    <svg class="ico-xs chev" [class.open]="isSessionExpanded(session.scanJobId)" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
-                  </button>
-                  @if (isSessionExpanded(session.scanJobId)) {
-                    <div class="acc-body stk tight">
-                      @for (room of session.rooms; track room.roomId) {
-                        <div class="sr-row fx">
-                          <div class="stk tight min-0">
-                            <span class="xs strong trunc" dir="auto">{{ room.roomLabel }}</span>
-                            <span class="muted xxs tab">{{ room.isGlb ? 'GLB' : 'Non-GLB' }} @if (room.gaussianCount) { · {{ formatTriangles(room.gaussianCount) }} }</span>
+          <div class="drawer-scroll stk">
+            <!-- Rooms Tab -->
+            <div [hidden]="activeStudioTab() !== 'rooms'" class="stk">
+              <section class="sec stk tight">
+                <h3 class="sec-t">{{ i18n.isRtl() ? '1. الغرف الجاهزة للإضافة' : '1. Ready Scan Sessions' }}</h3>
+                @for (session of completeSessions(); track session.scanJobId) {
+                  <div class="acc-card" data-testid="complete-session-card">
+                    <button type="button" class="acc-head fx nowrap" (click)="toggleSessionAccordion(session.scanJobId)">
+                      <div class="stk tight min-0">
+                        <span class="xs strong">{{ session.captureMode === 'RoomByRoom' ? (i18n.isRtl() ? 'غرفة بغرفة' : 'Room by Room') : (i18n.isRtl() ? 'جولة متصلة' : 'Walkthrough') }} · <span class="tab">{{ session.createdAt | date:'shortDate' }}</span></span>
+                        <span class="muted xxs tab"><span class="iso ltr">{{ session.completedGlbRoomsCount }} GLB</span> · {{ session.status }}</span>
+                      </div>
+                      <svg class="ico-xs chev" [class.open]="isSessionExpanded(session.scanJobId)" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+                    </button>
+                    @if (isSessionExpanded(session.scanJobId)) {
+                      <div class="acc-body stk tight">
+                        @for (room of session.rooms; track room.roomId) {
+                          <div class="sr-row fx nowrap">
+                            <div class="stk tight min-0">
+                              <span class="xs strong trunc" dir="auto">{{ room.roomLabel }}</span>
+                              <span class="muted xxs tab">{{ room.isGlb ? 'GLB' : 'Non-GLB' }} @if (room.gaussianCount) { · {{ formatTriangles(room.gaussianCount) }} }</span>
+                            </div>
+                            @if (room.isSelectable && room.isGlb && room.signedModelUrl) {
+                              <button type="button" class="st-btn bt xs-btn is-pri" (click)="addRoomFromSession(session, room)">+ {{ i18n.isRtl() ? 'إضافة' : 'Add' }}</button>
+                            } @else {
+                              <span class="tag">{{ !room.isGlb ? 'Non-GLB' : room.status }}</span>
+                            }
                           </div>
-                          @if (room.isSelectable && room.isGlb && room.signedModelUrl) {
-                            <button type="button" class="st-btn bt xs-btn is-pri" (click)="addRoomFromSession(session, room)">+ {{ i18n.isRtl() ? 'إضافة' : 'Add' }}</button>
-                          } @else {
-                            <span class="tag">{{ !room.isGlb ? 'Non-GLB' : room.status }}</span>
+                        }
+                      </div>
+                    }
+                  </div>
+                } @empty {
+                  <div class="muted xs">{{ i18n.isRtl() ? 'لا توجد جلسات مكتملة بها ملفات GLB بعد.' : 'No completed GLB sessions yet.' }}</div>
+                }
+
+                @if (incompleteSessions().length > 0) {
+                  <details class="adv-box" data-testid="incomplete-sessions-group">
+                    <summary class="adv-sum fx nowrap sp">
+                      <span>{{ i18n.isRtl() ? 'جلسات غير مكتملة (' + incompleteSessions().length + ')' : 'Incomplete sessions (' + incompleteSessions().length + ')' }}</span>
+                      <svg class="ico-xs chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+                    </summary>
+                    <div class="adv-body stk tight">
+                      @for (session of incompleteSessions(); track session.scanJobId) {
+                        <div class="acc-card is-dim" data-testid="incomplete-session-item">
+                          <button type="button" class="acc-head fx nowrap" (click)="toggleSessionAccordion(session.scanJobId)">
+                            <div class="stk tight min-0">
+                              <span class="xs">{{ session.status }} · <span class="tab">{{ session.createdAt | date:'shortDate' }}</span></span>
+                              <span class="muted xxs tab"><span class="iso ltr">{{ session.completedGlbRoomsCount }} GLB</span></span>
+                            </div>
+                            <svg class="ico-xs chev" [class.open]="isSessionExpanded(session.scanJobId)" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+                          </button>
+                          @if (isSessionExpanded(session.scanJobId)) {
+                            <div class="acc-body stk tight">
+                              @for (room of session.rooms; track room.roomId) {
+                                <div class="sr-row fx nowrap">
+                                  <span class="xs trunc" dir="auto">{{ room.roomLabel }}</span>
+                                  <span class="tag">{{ !room.isGlb ? 'Non-GLB' : room.status }}</span>
+                                </div>
+                              }
+                            </div>
                           }
                         </div>
                       }
                     </div>
-                  }
-                </div>
-              } @empty {
-                <div class="muted xs">{{ i18n.isRtl() ? 'لا توجد جلسات مسح بعد.' : 'No scan sessions yet.' }}</div>
-              }
-              @if (sessionsHasMore()) {
-                <button type="button" class="st-btn bt sm w-full" [disabled]="loadingOlderSessions()" (click)="loadOlderAssemblySessions()">{{ loadingOlderSessions() ? (i18n.isRtl() ? 'جاري التحميل...' : 'Loading...') : (i18n.isRtl() ? 'تحميل جلسات أقدم' : 'Load Older Sessions') }}</button>
-              }
-            </section>
+                  </details>
+                }
 
-            <section class="sec stk tight">
-              <h3 class="sec-t">{{ i18n.isRtl() ? '2. هيكل الشقة' : '2. Apartment Hierarchy' }} ({{ assembledRooms().length }})</h3>
-              @for (room of assembledRooms(); track room.instanceId) {
-                <div class="hierarchy-item stk tight" [class.active]="activeInstanceId() === room.instanceId" (click)="selectAssemblyRoom(room.instanceId, false)">
-                  <div class="fx nowrap">
-                    <input type="text" dir="auto" class="st-in sm-in flex-1" [ngModel]="room.displayLabel" (click)="$event.stopPropagation()" (ngModelChange)="updateRoomDisplayLabel(room.instanceId, $event)" />
-                    <span class="tag mono xxs">{{ room.sourceScanId.substring(0, 6) }}</span>
-                  </div>
-                  <div class="fx" (click)="$event.stopPropagation()">
-                    <button type="button" class="ic-btn" [class.is-star]="defaultInstanceId() === room.instanceId" (click)="setDefaultInstance(room.instanceId)" [title]="i18n.isRtl() ? 'غرفة البداية' : 'Default room'">
-                      <svg class="ico-xs" viewBox="0 0 24 24"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1L12 2Z" /></svg>
-                    </button>
-                    <button type="button" class="ic-btn" (click)="toggleRoomVisibility(room.instanceId)" [title]="room.visible ? 'Hide' : 'Show'">
-                      <svg class="ico-xs" viewBox="0 0 24 24">
-                        @if (room.visible) { <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" /> }
-                        @else { <path d="M1 1l22 22M17.9 17.9A10.9 10.9 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.1-5.9" /> }
-                      </svg>
-                    </button>
-                    <button type="button" class="ic-btn" (click)="selectAssemblyRoom(room.instanceId, true)" [title]="i18n.isRtl() ? 'تركيز' : 'Focus'">
-                      <svg class="ico-xs" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" /></svg>
-                    </button>
-                    <button type="button" class="ic-btn is-del" (click)="removeAssemblyRoom(room.instanceId)" [title]="i18n.isRtl() ? 'إزالة' : 'Remove'">
-                      <svg class="ico-xs" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14" /></svg>
-                    </button>
-                  </div>
-                </div>
-              } @empty {
-                <div class="muted xs">{{ i18n.isRtl() ? 'أضف غرفاً لبدء التجميع.' : 'Add rooms to begin assembling.' }}</div>
-              }
-            </section>
-
-            @if (activeAssemblyRoom(); as activeRoom) {
-              <section class="sec stk tight">
-                <h3 class="sec-t">{{ i18n.isRtl() ? '3. المقياس والتحويل:' : '3. Metric & Transform:' }} <span dir="auto">{{ activeRoom.displayLabel }}</span></h3>
-                <app-room-metric-inspector [instanceId]="activeRoom.instanceId" [dimensions]="activeRoomDimensions()" [totalRooms]="assembledRooms().length" [busy]="bridgeBusy()" (applyMetricScale)="onApplyMetricScale($event)" (alignSelectedFloor)="onAlignSelectedFloor($event)" (alignAllFloors)="onAlignAllFloors()"></app-room-metric-inspector>
-                <app-room-dock-panel [activeInstanceId]="activeRoom.instanceId" [activeYawDeg]="activeRoom.transform.rotationEulerDeg[1] || 0" [rooms]="dockTargetOptions()" [serverNonOrthogonalWarning]="dockNonOrthogonalWarning()" [busy]="bridgeBusy()" (dockRoom)="onDockRoom($event)" (snapYaw)="onSnapRoomYaw($event)"></app-room-dock-panel>
-
-                <div class="g-2" dir="ltr">
-                  <div class="nf"><label>Pos X (m)</label><input type="number" step="0.05" class="st-in sm-in mono" [ngModel]="activeRoom.transform.position[0]" (ngModelChange)="onTransformPositionChange(0, $event)" /></div>
-                  <div class="nf"><label>Pos Y (m)</label><input type="number" step="0.05" class="st-in sm-in mono" [ngModel]="activeRoom.transform.position[1]" (ngModelChange)="onTransformPositionChange(1, $event)" /></div>
-                  <div class="nf"><label>Pos Z (m)</label><input type="number" step="0.05" class="st-in sm-in mono" [ngModel]="activeRoom.transform.position[2]" (ngModelChange)="onTransformPositionChange(2, $event)" /></div>
-                  <div class="nf"><label>Scale</label><input type="number" min="0.05" max="20" step="0.02" class="st-in sm-in mono" [ngModel]="activeRoom.transform.scale" (ngModelChange)="onTransformScaleChange($event)" /></div>
-                </div>
-
-                <div class="sl-g"><div class="fx sp"><span class="xxs muted">Yaw</span><span class="xxs mono val ltr">{{ activeRoom.transform.rotationEulerDeg[1] }}°</span></div><input type="range" min="-180" max="180" step="0.5" class="rng" [ngModel]="activeRoom.transform.rotationEulerDeg[1]" (ngModelChange)="onTransformRotationChange(1, $event)" /></div>
-                <div class="g-2">
-                  <div class="sl-g"><div class="fx sp"><span class="xxs muted">Tilt X</span><span class="xxs mono val ltr">{{ activeRoom.transform.rotationEulerDeg[0] }}°</span></div><input type="range" min="-45" max="45" step="0.5" class="rng" [ngModel]="activeRoom.transform.rotationEulerDeg[0]" (ngModelChange)="onTransformRotationChange(0, $event)" /></div>
-                  <div class="sl-g"><div class="fx sp"><span class="xxs muted">Tilt Z</span><span class="xxs mono val ltr">{{ activeRoom.transform.rotationEulerDeg[2] }}°</span></div><input type="range" min="-45" max="45" step="0.5" class="rng" [ngModel]="activeRoom.transform.rotationEulerDeg[2]" (ngModelChange)="onTransformRotationChange(2, $event)" /></div>
-                </div>
-
-                <div class="fx">
-                  <button type="button" class="st-btn bt xs-btn flex-1" (click)="alignActiveRoomFloorY()">{{ i18n.isRtl() ? 'محاذاة الأرضية Y' : 'Align Floor Y' }}</button>
-                  <button type="button" class="st-btn bt xs-btn flex-1" (click)="calibrateDoorScale()">{{ i18n.isRtl() ? 'معايرة باب 2.1م' : 'Calibrate 2.1m' }}</button>
-                </div>
+                @if (sessionsHasMore()) {
+                  <button type="button" class="st-btn bt sm w-full" [disabled]="loadingOlderSessions()" (click)="loadOlderAssemblySessions()">{{ loadingOlderSessions() ? (i18n.isRtl() ? 'جاري التحميل...' : 'Loading...') : (i18n.isRtl() ? 'تحميل جلسات أقدم' : 'Load Older Sessions') }}</button>
+                }
               </section>
 
               <section class="sec stk tight">
-                <div class="fx sp"><h3 class="sec-t">{{ i18n.isRtl() ? '4. قص 6-DOF' : '4. 6-DOF Crop Box' }}</h3><button type="button" class="st-btn bt xs-btn" (click)="resetCropBox()">{{ i18n.isRtl() ? 'فتح الكل' : 'Reset' }}</button></div>
-                <div class="g-2" dir="ltr">
-                  <div class="sl-g"><div class="fx sp"><span class="xxs muted">X min</span><span class="xxs mono val">{{ cropMinX() }}m</span></div><input type="range" min="-20" max="0" step="0.1" [ngModel]="cropMinX()" (ngModelChange)="cropMinX.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="rng" /></div>
-                  <div class="sl-g"><div class="fx sp"><span class="xxs muted">X max</span><span class="xxs mono val">{{ cropMaxX() }}m</span></div><input type="range" min="0" max="20" step="0.1" [ngModel]="cropMaxX()" (ngModelChange)="cropMaxX.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="rng" /></div>
-                  <div class="sl-g"><div class="fx sp"><span class="xxs muted">Y min</span><span class="xxs mono val">{{ cropMinY() }}m</span></div><input type="range" min="-10" max="0" step="0.1" [ngModel]="cropMinY()" (ngModelChange)="cropMinY.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="rng" /></div>
-                  <div class="sl-g"><div class="fx sp"><span class="xxs muted">Y max</span><span class="xxs mono val">{{ cropMaxY() }}m</span></div><input type="range" min="0" max="10" step="0.1" [ngModel]="cropMaxY()" (ngModelChange)="cropMaxY.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="rng" /></div>
-                  <div class="sl-g"><div class="fx sp"><span class="xxs muted">Z min</span><span class="xxs mono val">{{ cropMinZ() }}m</span></div><input type="range" min="-20" max="0" step="0.1" [ngModel]="cropMinZ()" (ngModelChange)="cropMinZ.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="rng" /></div>
-                  <div class="sl-g"><div class="fx sp"><span class="xxs muted">Z max</span><span class="xxs mono val">{{ cropMaxZ() }}m</span></div><input type="range" min="0" max="20" step="0.1" [ngModel]="cropMaxZ()" (ngModelChange)="cropMaxZ.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="rng" /></div>
-                </div>
-              </section>
-            }
-          </div>
-
-          <!-- Doors Tab -->
-          <div [hidden]="activeStudioTab() !== 'doors'" class="stk">
-            @if (activeAssemblyRoom(); as activeRoom) {
-              <section class="sec stk tight">
-                <div class="fx sp">
-                  <h3 class="sec-t">{{ i18n.isRtl() ? 'نقطة الهبوط وبوابات الانتقال' : 'Spawn Pose & Doorways' }}</h3>
-                  <span class="tag" [class.is-ok]="!!activeRoom.spawnPose" [class.is-warn]="!activeRoom.spawnPose">{{ activeRoom.spawnPose ? (i18n.isRtl() ? 'محددة' : 'Set') : (i18n.isRtl() ? 'افتراضية' : 'Default') }}</span>
-                </div>
-                <div class="fx">
-                  <button type="button" class="st-btn bt xs-btn flex-1" (click)="captureEyeLevelSpawn()">{{ i18n.isRtl() ? 'تعيين نقطة الهبوط' : 'Capture Spawn' }}</button>
-                  @if (activeRoom.spawnPose) { <button type="button" class="st-btn bt xs-btn" (click)="previewRoomSpawnPose(activeRoom)">{{ i18n.isRtl() ? 'معاينة' : 'Preview' }}</button> }
-                </div>
-                @if (activeRoom.spawnPose; as sp) { <div class="pose-box mono ltr tab">[{{ sp.position[0] | number:'1.2-2' }}, {{ sp.position[1] | number:'1.2-2' }}, {{ sp.position[2] | number:'1.2-2' }}]</div> }
-
-                @if (otherAssemblyRooms().length > 0) {
-                  <div class="box stk tight">
-                    <div class="nf"><label for="assemblyTargetRoom">{{ i18n.isRtl() ? 'ربط إلى الغرفة' : 'Target Room' }}</label><select id="assemblyTargetRoom" class="st-in st-sel sm-in" [ngModel]="hotspotTargetInstanceId()" (ngModelChange)="hotspotTargetInstanceId.set($event)">@for (other of otherAssemblyRooms(); track other.instanceId) { <option [value]="other.instanceId" dir="auto">{{ other.displayLabel }}</option> }</select></div>
-                    <div class="nf"><label for="assemblyHotspotLabel">{{ i18n.isRtl() ? 'عنوان البوابة' : 'Doorway Label' }}</label><input id="assemblyHotspotLabel" type="text" dir="auto" class="st-in sm-in" [placeholder]="i18n.isRtl() ? 'الذهاب إلى المطبخ' : 'Go to Kitchen'" [ngModel]="hotspotTitle()" (ngModelChange)="hotspotTitle.set($event)" /></div>
-                    <div class="fx">
-                      <button type="button" class="st-cta bt sm flex-1" data-testid="link-doorway-btn" [disabled]="bridgeBusy() || !hotspotTargetInstanceId()" (click)="linkDoorway()">{{ i18n.isRtl() ? 'ربط بوابة مزدوجة' : 'Link Doorway' }}</button>
-                      <button type="button" class="st-btn bt sm flex-1" (click)="isPlacingHotspot() ? cancelHotspotPlacement() : startHotspotPlacement()">{{ isPlacingHotspot() ? (i18n.isRtl() ? 'إلغاء' : 'Cancel') : (i18n.isRtl() ? '+ نقطة يدوية' : '+ Manual Point') }}</button>
+                <h3 class="sec-t">{{ i18n.isRtl() ? '2. هيكل الشقة' : '2. Apartment Hierarchy' }} ({{ assembledRooms().length }})</h3>
+                @for (room of assembledRooms(); track room.instanceId) {
+                  <div class="hierarchy-item stk tight" [class.active]="activeInstanceId() === room.instanceId" (click)="selectAssemblyRoom(room.instanceId, false)">
+                    <div class="fx nowrap">
+                      <input type="text" dir="auto" class="st-in sm-in flex-1" [ngModel]="room.displayLabel" (click)="$event.stopPropagation()" (ngModelChange)="updateRoomDisplayLabel(room.instanceId, $event)" />
+                      <span class="tag mono xxs">{{ room.sourceScanId.substring(0, 6) }}</span>
                     </div>
-                    @if (pendingDoorwayPrompt()) {
-                      <div class="alert-bar is-warn stk tight" data-testid="duplicate-doorway-prompt">
-                        <span>{{ i18n.isRtl() ? 'توجد بوابة مزدوجة بين الغرفتين.' : 'A doorway already links these rooms.' }}</span>
-                        <div class="fx">
-                          <button type="button" class="st-cta bt sm flex-1" data-testid="update-existing-doorway-btn" (click)="confirmUpdateExistingDoorway()">{{ i18n.isRtl() ? 'تحديث' : 'Update' }}</button>
-                          <button type="button" class="st-btn bt sm flex-1" data-testid="add-second-doorway-btn" (click)="confirmAddSecondDoorway()">{{ i18n.isRtl() ? 'إضافة ثانية' : 'Add Second' }}</button>
-                          <button type="button" class="st-btn bt sm" (click)="cancelDoorwayPrompt()">{{ i18n.isRtl() ? 'إلغاء' : 'Cancel' }}</button>
+                    <div class="fx" (click)="$event.stopPropagation()">
+                      <button type="button" class="ic-btn" [class.is-star]="defaultInstanceId() === room.instanceId" (click)="setDefaultInstance(room.instanceId)" [title]="i18n.isRtl() ? 'غرفة البداية' : 'Default room'">
+                        <svg class="ico-xs" viewBox="0 0 24 24"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1L12 2Z" /></svg>
+                      </button>
+                      <button type="button" class="ic-btn" (click)="toggleRoomVisibility(room.instanceId)" [title]="room.visible ? 'Hide' : 'Show'">
+                        <svg class="ico-xs" viewBox="0 0 24 24">
+                          @if (room.visible) { <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" /> }
+                          @else { <path d="M1 1l22 22M17.9 17.9A10.9 10.9 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.1-5.9" /> }
+                        </svg>
+                      </button>
+                      <button type="button" class="ic-btn" (click)="selectAssemblyRoom(room.instanceId, true)" [title]="i18n.isRtl() ? 'تركيز' : 'Focus'">
+                        <svg class="ico-xs" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" /></svg>
+                      </button>
+                      <button type="button" class="ic-btn is-del" (click)="removeAssemblyRoom(room.instanceId)" [title]="i18n.isRtl() ? 'إزالة' : 'Remove'">
+                        <svg class="ico-xs" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14" /></svg>
+                      </button>
+                    </div>
+                  </div>
+                } @empty {
+                  <div class="muted xs">{{ i18n.isRtl() ? 'أضف غرفاً لبدء التجميع.' : 'Add rooms to begin assembling.' }}</div>
+                }
+              </section>
+
+              @if (activeAssemblyRoom(); as activeRoom) {
+                <section class="sec stk tight">
+                  <h3 class="sec-t">{{ i18n.isRtl() ? '3. المقياس والإرساء:' : '3. Metric & Docking:' }} <span dir="auto">{{ activeRoom.displayLabel }}</span></h3>
+                  <app-room-metric-inspector [instanceId]="activeRoom.instanceId" [dimensions]="activeRoomDimensions()" [totalRooms]="assembledRooms().length" [busy]="bridgeBusy()" (applyMetricScale)="onApplyMetricScale($event)" (alignSelectedFloor)="onAlignSelectedFloor($event)" (alignAllFloors)="onAlignAllFloors()"></app-room-metric-inspector>
+                  <app-room-dock-panel [activeInstanceId]="activeRoom.instanceId" [activeYawDeg]="activeRoom.transform.rotationEulerDeg[1] || 0" [rooms]="dockTargetOptions()" [serverNonOrthogonalWarning]="dockNonOrthogonalWarning()" [busy]="bridgeBusy()" (dockRoom)="onDockRoom($event)" (snapYaw)="onSnapRoomYaw($event)"></app-room-dock-panel>
+
+                  <!-- Progressive Disclosure: Raw Numeric Vectors -->
+                  <details class="adv-box" data-testid="advanced-transform-details">
+                    <summary class="adv-sum fx nowrap sp">
+                      <span>{{ i18n.isRtl() ? 'إحداثيات دقيقة (متقدم)' : 'Precise Coordinates (Advanced)' }}</span>
+                      <svg class="ico-xs chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+                    </summary>
+                    <div class="adv-body stk tight">
+                      <div class="g-2" dir="ltr">
+                        <div class="nf"><label>Pos X (m)</label><input type="number" step="0.05" class="st-in sm-in mono" [ngModel]="activeRoom.transform.position[0]" (ngModelChange)="onTransformPositionChange(0, $event)" /></div>
+                        <div class="nf"><label>Pos Y (m)</label><input type="number" step="0.05" class="st-in sm-in mono" [ngModel]="activeRoom.transform.position[1]" (ngModelChange)="onTransformPositionChange(1, $event)" /></div>
+                        <div class="nf"><label>Pos Z (m)</label><input type="number" step="0.05" class="st-in sm-in mono" [ngModel]="activeRoom.transform.position[2]" (ngModelChange)="onTransformPositionChange(2, $event)" /></div>
+                        <div class="nf"><label>Scale</label><input type="number" min="0.05" max="20" step="0.02" class="st-in sm-in mono" [ngModel]="activeRoom.transform.scale" (ngModelChange)="onTransformScaleChange($event)" /></div>
+                      </div>
+                      <div class="sl-g"><div class="fx sp"><span class="xxs muted">Yaw</span><span class="xxs mono val ltr">{{ activeRoom.transform.rotationEulerDeg[1] }}°</span></div><input type="range" min="-180" max="180" step="0.5" class="rng" [ngModel]="activeRoom.transform.rotationEulerDeg[1]" (ngModelChange)="onTransformRotationChange(1, $event)" /></div>
+                      <div class="g-2">
+                        <div class="sl-g"><div class="fx sp"><span class="xxs muted">Tilt X</span><span class="xxs mono val ltr">{{ activeRoom.transform.rotationEulerDeg[0] }}°</span></div><input type="range" min="-45" max="45" step="0.5" class="rng" [ngModel]="activeRoom.transform.rotationEulerDeg[0]" (ngModelChange)="onTransformRotationChange(0, $event)" /></div>
+                        <div class="sl-g"><div class="fx sp"><span class="xxs muted">Tilt Z</span><span class="xxs mono val ltr">{{ activeRoom.transform.rotationEulerDeg[2] }}°</span></div><input type="range" min="-45" max="45" step="0.5" class="rng" [ngModel]="activeRoom.transform.rotationEulerDeg[2]" (ngModelChange)="onTransformRotationChange(2, $event)" /></div>
+                      </div>
+                      <div class="fx">
+                        <button type="button" class="st-btn bt xs-btn flex-1" (click)="alignActiveRoomFloorY()">{{ i18n.isRtl() ? 'محاذاة الأرضية Y' : 'Align Floor Y' }}</button>
+                        <button type="button" class="st-btn bt xs-btn flex-1" (click)="calibrateDoorScale()">{{ i18n.isRtl() ? 'معايرة باب 2.1م' : 'Calibrate 2.1m' }}</button>
+                      </div>
+                    </div>
+                  </details>
+
+                  <!-- Progressive Disclosure: 6-DOF Crop Sliders -->
+                  <details class="adv-box" data-testid="advanced-crop-details">
+                    <summary class="adv-sum fx nowrap sp">
+                      <span>{{ i18n.isRtl() ? 'قص الحواف (6-DOF)' : 'Crop Bounds (6-DOF)' }}</span>
+                      <svg class="ico-xs chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+                    </summary>
+                    <div class="adv-body stk tight">
+                      <div class="fx sp"><span class="xxs muted">{{ i18n.isRtl() ? 'قص حدود الغرفة' : 'Trim room boundaries' }}</span><button type="button" class="st-btn bt xs-btn" (click)="resetCropBox()">{{ i18n.isRtl() ? 'فتح الكل' : 'Reset' }}</button></div>
+                      <div class="g-2" dir="ltr">
+                        <div class="sl-g"><div class="fx sp"><span class="xxs muted">X min</span><span class="xxs mono val">{{ cropMinX() }}m</span></div><input type="range" min="-20" max="0" step="0.1" [ngModel]="cropMinX()" (ngModelChange)="cropMinX.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="rng" /></div>
+                        <div class="sl-g"><div class="fx sp"><span class="xxs muted">X max</span><span class="xxs mono val">{{ cropMaxX() }}m</span></div><input type="range" min="0" max="20" step="0.1" [ngModel]="cropMaxX()" (ngModelChange)="cropMaxX.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="rng" /></div>
+                        <div class="sl-g"><div class="fx sp"><span class="xxs muted">Y min</span><span class="xxs mono val">{{ cropMinY() }}m</span></div><input type="range" min="-10" max="0" step="0.1" [ngModel]="cropMinY()" (ngModelChange)="cropMinY.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="rng" /></div>
+                        <div class="sl-g"><div class="fx sp"><span class="xxs muted">Y max</span><span class="xxs mono val">{{ cropMaxY() }}m</span></div><input type="range" min="0" max="10" step="0.1" [ngModel]="cropMaxY()" (ngModelChange)="cropMaxY.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="rng" /></div>
+                        <div class="sl-g"><div class="fx sp"><span class="xxs muted">Z min</span><span class="xxs mono val">{{ cropMinZ() }}m</span></div><input type="range" min="-20" max="0" step="0.1" [ngModel]="cropMinZ()" (ngModelChange)="cropMinZ.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="rng" /></div>
+                        <div class="sl-g"><div class="fx sp"><span class="xxs muted">Z max</span><span class="xxs mono val">{{ cropMaxZ() }}m</span></div><input type="range" min="0" max="20" step="0.1" [ngModel]="cropMaxZ()" (ngModelChange)="cropMaxZ.set($event); onCropBoxChange(false)" (change)="onCropBoxChange(true)" class="rng" /></div>
+                      </div>
+                    </div>
+                  </details>
+                </section>
+              }
+            </div>
+
+            <!-- Doors Tab -->
+            <div [hidden]="activeStudioTab() !== 'doors'" class="stk">
+              @if (activeAssemblyRoom(); as activeRoom) {
+                <section class="sec stk tight">
+                  <div class="fx sp">
+                    <h3 class="sec-t">{{ i18n.isRtl() ? 'نقطة الهبوط وبوابات الانتقال' : 'Spawn Pose & Doorways' }}</h3>
+                    <span class="tag" [class.is-ok]="!!activeRoom.spawnPose" [class.is-warn]="!activeRoom.spawnPose">{{ activeRoom.spawnPose ? (i18n.isRtl() ? 'محددة' : 'Set') : (i18n.isRtl() ? 'افتراضية' : 'Default') }}</span>
+                  </div>
+                  <div class="fx">
+                    <button type="button" class="st-btn bt xs-btn flex-1" (click)="captureEyeLevelSpawn()">{{ i18n.isRtl() ? 'تعيين نقطة الهبوط' : 'Capture Spawn' }}</button>
+                    @if (activeRoom.spawnPose) { <button type="button" class="st-btn bt xs-btn" (click)="previewRoomSpawnPose(activeRoom)">{{ i18n.isRtl() ? 'معاينة' : 'Preview' }}</button> }
+                  </div>
+                  @if (activeRoom.spawnPose; as sp) { <div class="pose-box mono ltr tab">[{{ sp.position[0] | number:'1.2-2' }}, {{ sp.position[1] | number:'1.2-2' }}, {{ sp.position[2] | number:'1.2-2' }}]</div> }
+
+                  @if (otherAssemblyRooms().length > 0) {
+                    <div class="box stk tight">
+                      <div class="nf"><label for="assemblyTargetRoom">{{ i18n.isRtl() ? 'ربط إلى الغرفة' : 'Target Room' }}</label><select id="assemblyTargetRoom" class="st-in st-sel sm-in" [ngModel]="hotspotTargetInstanceId()" (ngModelChange)="hotspotTargetInstanceId.set($event)">@for (other of otherAssemblyRooms(); track other.instanceId) { <option [value]="other.instanceId" dir="auto">{{ other.displayLabel }}</option> }</select></div>
+                      <div class="nf"><label for="assemblyHotspotLabel">{{ i18n.isRtl() ? 'عنوان البوابة' : 'Doorway Label' }}</label><input id="assemblyHotspotLabel" type="text" dir="auto" class="st-in sm-in" [placeholder]="i18n.isRtl() ? 'الذهاب إلى المطبخ' : 'Go to Kitchen'" [ngModel]="hotspotTitle()" (ngModelChange)="hotspotTitle.set($event)" /></div>
+                      <div class="fx">
+                        <button type="button" class="st-cta bt sm flex-1" data-testid="link-doorway-btn" [disabled]="bridgeBusy() || !hotspotTargetInstanceId()" (click)="linkDoorway()">{{ i18n.isRtl() ? 'ربط بوابة مزدوجة' : 'Link Doorway' }}</button>
+                        <button type="button" class="st-btn bt sm flex-1" (click)="isPlacingHotspot() ? cancelHotspotPlacement() : startHotspotPlacement()">{{ isPlacingHotspot() ? (i18n.isRtl() ? 'إلغاء' : 'Cancel') : (i18n.isRtl() ? '+ نقطة يدوية' : '+ Manual Point') }}</button>
+                      </div>
+                      @if (pendingDoorwayPrompt()) {
+                        <div class="alert-bar is-warn stk tight" data-testid="duplicate-doorway-prompt">
+                          <span>{{ i18n.isRtl() ? 'توجد بوابة مزدوجة بين الغرفتين.' : 'A doorway already links these rooms.' }}</span>
+                          <div class="fx">
+                            <button type="button" class="st-cta bt xs-btn flex-1" data-testid="update-existing-doorway-btn" (click)="confirmUpdateExistingDoorway()">{{ i18n.isRtl() ? 'تحديث' : 'Update' }}</button>
+                            <button type="button" class="st-btn bt xs-btn flex-1" data-testid="add-second-doorway-btn" (click)="confirmAddSecondDoorway()">{{ i18n.isRtl() ? 'إضافة ثانية' : 'Add Second' }}</button>
+                            <button type="button" class="st-btn bt xs-btn" (click)="cancelDoorwayPrompt()">{{ i18n.isRtl() ? 'إلغاء' : 'Cancel' }}</button>
+                          </div>
                         </div>
-                      </div>
-                    }
-                  </div>
-                }
-
-                @if (staleDoorwayPairList().length > 0) {
-                  <div class="alert-bar is-warn stk tight" data-testid="stale-doorways-banner">
-                    <span class="strong">{{ i18n.isRtl() ? 'بوابات بحاجة لتحديث:' : 'Stale doorway pairs:' }}</span>
-                    @for (pair of staleDoorwayPairList(); track pair.key) {
-                      <div class="fx sp">
-                        <span dir="auto">{{ pair.labelA }} ↔ {{ pair.labelB }}</span>
-                        <button type="button" class="st-btn bt sm is-warn" data-testid="update-stale-doorway-btn" [disabled]="bridgeBusy()" (click)="updateStaleDoorwayPair(pair.key)">{{ i18n.isRtl() ? 'تحديث' : 'Sync' }}</button>
-                      </div>
-                    }
-                  </div>
-                }
-
-                <div class="stk tight">
-                  <span class="muted xxs">{{ i18n.isRtl() ? 'نقاط الانتقال' : 'Hotspots' }} ({{ activeAssemblyHotspots().length }})</span>
-                  @for (hs of activeAssemblyHotspots(); track hs.id) {
-                    <div class="hs-row fx sp">
-                      <div class="stk tight min-0"><strong class="xs" dir="auto">{{ hs.label }}</strong><span class="muted xxs" dir="auto">{{ getTargetLabelByInstanceId(hs.targetInstanceId) }}</span></div>
-                      <button type="button" class="ic-btn is-del" (click)="removeAssemblyHotspot(hs.id)"><svg class="ico-xs" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14" /></svg></button>
+                      }
                     </div>
-                  } @empty { <div class="muted xs">{{ i18n.isRtl() ? 'لا توجد بوابات في هذه الغرفة.' : 'No doorways in this room.' }}</div> }
-                </div>
-              </section>
-            } @else { <div class="muted xs">{{ i18n.isRtl() ? 'اختر غرفة أولاً.' : 'Select a room first.' }}</div> }
-          </div>
+                  }
 
-          <!-- Furniture Staging Tab -->
-          <div [hidden]="activeStudioTab() !== 'furniture'" class="stk">
-            @if (furnitureTabOpened()) {
-              <app-furniture-staging-panel
-                [activeRoomId]="activeInstanceId()"
-                [activeRoomLabel]="activeAssemblyRoom()?.displayLabel || ''"
-                [stagedItems]="stagedFurniture()"
-                [selectedInstanceId]="selectedFurnitureId()"
-                [floorLockedMap]="furnitureFloorLockedMap()"
-                [furnitureVisible]="furnitureVisible()"
-                [busy]="bridgeBusy()"
-                (spawnFurniture)="onSpawnFurniture($event)"
-                (selectFurniture)="onSelectFurniture($event)"
-                (updateFurnitureTransform)="onUpdateFurnitureTransform($event)"
-                (updateFurnitureLabel)="onUpdateFurnitureLabel($event)"
-                (toggleFloorLock)="onToggleFurnitureFloorLock($event)"
-                (snapToFloor)="onSnapFurnitureToFloor($event)"
-                (removeFurniture)="onRemoveFurniture($event)"
-                (toggleFurnitureVisible)="onToggleFurnitureVisible($event)">
-              </app-furniture-staging-panel>
-            }
+                  @if (staleDoorwayPairList().length > 0) {
+                    <div class="alert-bar is-warn stk tight" data-testid="stale-doorways-banner">
+                      <span class="strong">{{ i18n.isRtl() ? 'بوابات بحاجة لتحديث:' : 'Stale doorway pairs:' }}</span>
+                      @for (pair of staleDoorwayPairList(); track pair.key) {
+                        <div class="fx sp">
+                          <span dir="auto">{{ pair.labelA }} — {{ pair.labelB }}</span>
+                          <button type="button" class="st-btn bt xs-btn is-warn" data-testid="update-stale-doorway-btn" [disabled]="bridgeBusy()" (click)="updateStaleDoorwayPair(pair.key)">{{ i18n.isRtl() ? 'تحديث' : 'Sync' }}</button>
+                        </div>
+                      }
+                    </div>
+                  }
+
+                  <div class="stk tight">
+                    <span class="muted xxs">{{ i18n.isRtl() ? 'نقاط الانتقال' : 'Hotspots' }} ({{ activeAssemblyHotspots().length }})</span>
+                    @for (hs of activeAssemblyHotspots(); track hs.id) {
+                      <div class="hs-row fx sp nowrap">
+                        <div class="stk tight min-0"><strong class="xs" dir="auto">{{ hs.label }}</strong><span class="muted xxs" dir="auto">{{ getTargetLabelByInstanceId(hs.targetInstanceId) }}</span></div>
+                        <button type="button" class="ic-btn is-del" (click)="removeAssemblyHotspot(hs.id)"><svg class="ico-xs" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14" /></svg></button>
+                      </div>
+                    } @empty { <div class="muted xs">{{ i18n.isRtl() ? 'لا توجد بوابات في هذه الغرفة.' : 'No doorways in this room.' }}</div> }
+                  </div>
+                </section>
+              } @else { <div class="muted xs">{{ i18n.isRtl() ? 'اختر غرفة أولاً.' : 'Select a room first.' }}</div> }
+            </div>
+
+            <!-- Furniture Staging Tab -->
+            <div [hidden]="activeStudioTab() !== 'furniture'" class="stk">
+              @if (furnitureTabOpened()) {
+                <app-furniture-staging-panel
+                  [activeRoomId]="activeInstanceId()"
+                  [activeRoomLabel]="activeAssemblyRoom()?.displayLabel || ''"
+                  [stagedItems]="stagedFurniture()"
+                  [selectedInstanceId]="selectedFurnitureId()"
+                  [floorLockedMap]="furnitureFloorLockedMap()"
+                  [furnitureVisible]="furnitureVisible()"
+                  [busy]="bridgeBusy()"
+                  (spawnFurniture)="onSpawnFurniture($event)"
+                  (selectFurniture)="onSelectFurniture($event)"
+                  (updateFurnitureTransform)="onUpdateFurnitureTransform($event)"
+                  (updateFurnitureLabel)="onUpdateFurnitureLabel($event)"
+                  (toggleFloorLock)="onToggleFurnitureFloorLock($event)"
+                  (snapToFloor)="onSnapFurnitureToFloor($event)"
+                  (removeFurniture)="onRemoveFurniture($event)"
+                  (toggleFurnitureVisible)="onToggleFurnitureVisible($event)">
+                </app-furniture-staging-panel>
+              }
+            </div>
           </div>
         } @else {
-          <!-- Legacy Single-Scan Sidebar -->
-          <section class="sec stk tight">
-            <h3 class="sec-t">{{ i18n.isRtl() ? 'الغرف' : 'Rooms' }}</h3>
-            <div class="fx">
-              @for (room of scanPreview()?.rooms; track room.roomId) {
-                <button type="button" class="st-btn bt sm" [class.is-pri]="activeRoomId() === room.roomId" (click)="selectRoom(room.roomId)" dir="auto">{{ room.roomLabel }}</button>
-              } @empty { <span class="muted xs">{{ i18n.isRtl() ? 'لا توجد غرف.' : 'No rooms.' }}</span> }
-            </div>
-          </section>
-          <section class="sec stk tight">
-            <div class="fx sp"><h3 class="sec-t">{{ i18n.isRtl() ? 'قص 6-DOF' : '6-DOF Crop Box' }}</h3><button type="button" class="st-btn bt xs-btn" (click)="resetCropBox()">{{ i18n.isRtl() ? 'فتح الكل' : 'Reset' }}</button></div>
-            <div class="g-2" dir="ltr">
-              <div class="sl-g"><div class="fx sp"><span class="xxs muted">X min</span><span class="xxs mono val">{{ cropMinX() }}m</span></div><input type="range" min="-20" max="0" step="0.1" [ngModel]="cropMinX()" (ngModelChange)="cropMinX.set($event); onCropBoxChange()" class="rng" /></div>
-              <div class="sl-g"><div class="fx sp"><span class="xxs muted">X max</span><span class="xxs mono val">{{ cropMaxX() }}m</span></div><input type="range" min="0" max="20" step="0.1" [ngModel]="cropMaxX()" (ngModelChange)="cropMaxX.set($event); onCropBoxChange()" class="rng" /></div>
-              <div class="sl-g"><div class="fx sp"><span class="xxs muted">Y min</span><span class="xxs mono val">{{ cropMinY() }}m</span></div><input type="range" min="-10" max="0" step="0.1" [ngModel]="cropMinY()" (ngModelChange)="cropMinY.set($event); onCropBoxChange()" class="rng" /></div>
-              <div class="sl-g"><div class="fx sp"><span class="xxs muted">Y max</span><span class="xxs mono val">{{ cropMaxY() }}m</span></div><input type="range" min="0" max="10" step="0.1" [ngModel]="cropMaxY()" (ngModelChange)="cropMaxY.set($event); onCropBoxChange()" class="rng" /></div>
-              <div class="sl-g"><div class="fx sp"><span class="xxs muted">Z min</span><span class="xxs mono val">{{ cropMinZ() }}m</span></div><input type="range" min="-20" max="0" step="0.1" [ngModel]="cropMinZ()" (ngModelChange)="cropMinZ.set($event); onCropBoxChange()" class="rng" /></div>
-              <div class="sl-g"><div class="fx sp"><span class="xxs muted">Z max</span><span class="xxs mono val">{{ cropMaxZ() }}m</span></div><input type="range" min="0" max="20" step="0.1" [ngModel]="cropMaxZ()" (ngModelChange)="cropMaxZ.set($event); onCropBoxChange()" class="rng" /></div>
-            </div>
-            <div class="sl-g"><div class="fx sp"><span class="xxs muted">Floor Tilt</span><span class="xxs mono val ltr">{{ floorTilt() }}°</span></div><input type="range" min="-45" max="45" step="0.5" [ngModel]="floorTilt()" (ngModelChange)="floorTilt.set($event); onFloorTiltChange()" class="rng" /></div>
-            <button type="button" class="st-btn bt sm w-full" (click)="captureEyeLevelSpawn()">{{ i18n.isRtl() ? 'تعيين نقطة البداية' : 'Capture Spawn' }}</button>
-            @if (spawnPose()) { <div class="pose-box mono ltr tab">[{{ spawnPose()![0] | number:'1.2-2' }}, {{ spawnPose()![1] | number:'1.2-2' }}, {{ spawnPose()![2] | number:'1.2-2' }}]</div> }
-          </section>
-          <section class="sec stk tight">
-            <h3 class="sec-t">{{ i18n.isRtl() ? 'نقاط الانتقال' : 'Hotspots' }} ({{ currentRoomHotspots().length }})</h3>
-            @for (hs of currentRoomHotspots(); track hs.id) {
-              <div class="hs-row fx sp"><strong class="xs" dir="auto">{{ hs.title }}</strong><button type="button" class="ic-btn is-del" (click)="removeHotspot(hs.id)"><svg class="ico-xs" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14" /></svg></button></div>
-            } @empty { <div class="muted xs">{{ i18n.isRtl() ? 'لا توجد نقاط انتقال.' : 'No hotspots yet.' }}</div> }
-          </section>
+          <!-- Legacy Single-Scan Drawer -->
+          <div class="drawer-scroll stk">
+            <section class="sec stk tight">
+              <h3 class="sec-t">{{ i18n.isRtl() ? 'الغرف' : 'Rooms' }}</h3>
+              <div class="fx">
+                @for (room of scanPreview()?.rooms; track room.roomId) {
+                  <button type="button" class="st-btn bt sm" [class.is-pri]="activeRoomId() === room.roomId" (click)="selectRoom(room.roomId)" dir="auto">{{ room.roomLabel }}</button>
+                } @empty { <span class="muted xs">{{ i18n.isRtl() ? 'لا توجد غرف.' : 'No rooms.' }}</span> }
+              </div>
+            </section>
+            <section class="sec stk tight">
+              <details class="adv-box" open>
+                <summary class="adv-sum fx nowrap sp"><span>{{ i18n.isRtl() ? 'قص 6-DOF وميل الأرضية' : 'Crop & Floor Tilt' }}</span><svg class="ico-xs chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg></summary>
+                <div class="adv-body stk tight">
+                  <div class="fx sp"><span class="xxs muted">6-DOF Crop</span><button type="button" class="st-btn bt xs-btn" (click)="resetCropBox()">{{ i18n.isRtl() ? 'فتح الكل' : 'Reset' }}</button></div>
+                  <div class="g-2" dir="ltr">
+                    <div class="sl-g"><div class="fx sp"><span class="xxs muted">X min</span><span class="xxs mono val">{{ cropMinX() }}m</span></div><input type="range" min="-20" max="0" step="0.1" [ngModel]="cropMinX()" (ngModelChange)="cropMinX.set($event); onCropBoxChange()" class="rng" /></div>
+                    <div class="sl-g"><div class="fx sp"><span class="xxs muted">X max</span><span class="xxs mono val">{{ cropMaxX() }}m</span></div><input type="range" min="0" max="20" step="0.1" [ngModel]="cropMaxX()" (ngModelChange)="cropMaxX.set($event); onCropBoxChange()" class="rng" /></div>
+                    <div class="sl-g"><div class="fx sp"><span class="xxs muted">Y min</span><span class="xxs mono val">{{ cropMinY() }}m</span></div><input type="range" min="-10" max="0" step="0.1" [ngModel]="cropMinY()" (ngModelChange)="cropMinY.set($event); onCropBoxChange()" class="rng" /></div>
+                    <div class="sl-g"><div class="fx sp"><span class="xxs muted">Y max</span><span class="xxs mono val">{{ cropMaxY() }}m</span></div><input type="range" min="0" max="10" step="0.1" [ngModel]="cropMaxY()" (ngModelChange)="cropMaxY.set($event); onCropBoxChange()" class="rng" /></div>
+                    <div class="sl-g"><div class="fx sp"><span class="xxs muted">Z min</span><span class="xxs mono val">{{ cropMinZ() }}m</span></div><input type="range" min="-20" max="0" step="0.1" [ngModel]="cropMinZ()" (ngModelChange)="cropMinZ.set($event); onCropBoxChange()" class="rng" /></div>
+                    <div class="sl-g"><div class="fx sp"><span class="xxs muted">Z max</span><span class="xxs mono val">{{ cropMaxZ() }}m</span></div><input type="range" min="0" max="20" step="0.1" [ngModel]="cropMaxZ()" (ngModelChange)="cropMaxZ.set($event); onCropBoxChange()" class="rng" /></div>
+                  </div>
+                  <div class="sl-g"><div class="fx sp"><span class="xxs muted">Floor Tilt</span><span class="xxs mono val ltr">{{ floorTilt() }}°</span></div><input type="range" min="-45" max="45" step="0.5" [ngModel]="floorTilt()" (ngModelChange)="floorTilt.set($event); onFloorTiltChange()" class="rng" /></div>
+                </div>
+              </details>
+              <button type="button" class="st-btn bt sm w-full" (click)="captureEyeLevelSpawn()">{{ i18n.isRtl() ? 'تعيين نقطة البداية' : 'Capture Spawn' }}</button>
+              @if (spawnPose()) { <div class="pose-box mono ltr tab">[{{ spawnPose()![0] | number:'1.2-2' }}, {{ spawnPose()![1] | number:'1.2-2' }}, {{ spawnPose()![2] | number:'1.2-2' }}]</div> }
+            </section>
+            <section class="sec stk tight">
+              <h3 class="sec-t">{{ i18n.isRtl() ? 'نقاط الانتقال' : 'Hotspots' }} ({{ currentRoomHotspots().length }})</h3>
+              @for (hs of currentRoomHotspots(); track hs.id) {
+                <div class="hs-row fx sp"><strong class="xs" dir="auto">{{ hs.title }}</strong><button type="button" class="ic-btn is-del" (click)="removeHotspot(hs.id)"><svg class="ico-xs" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14" /></svg></button></div>
+              } @empty { <div class="muted xs">{{ i18n.isRtl() ? 'لا توجد نقاط انتقال.' : 'No hotspots yet.' }}</div> }
+            </section>
+          </div>
         }
       </aside>
+
+      <!-- Active Selection Context Pill + Unified Floating Bottom Dock -->
+      <div class="bottom-chrome stk tight">
+        @if (studioMode() === 'assembly' && activeSelectionKind(); as selKind) {
+          <div class="ctx-pill glass fx nowrap" data-testid="selection-context-pill">
+            <span class="s-dot" aria-hidden="true"></span>
+            <span class="ctx-lbl" dir="auto">{{ activeSelectionLabel() }}</span>
+            <span class="tag xxs">{{ selKind === 'furniture' ? (i18n.isRtl() ? 'أثاث' : 'Furniture') : (i18n.isRtl() ? 'غرفة' : 'Room') }}</span>
+            <span class="dock-sep" aria-hidden="true"></span>
+            <button type="button" class="ctx-btn" (click)="focusActiveRoom()" [title]="i18n.isRtl() ? 'توسيط (F)' : 'Focus (F)'"><svg class="ico-xs" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" /></svg></button>
+            <button type="button" class="ctx-btn" (click)="snapActiveSelectionToFloor()" [title]="i18n.isRtl() ? 'تثبيت للأرض' : 'Snap to Floor'"><svg class="ico-xs" viewBox="0 0 24 24"><path d="M3 18h18M12 4v11m-4-4 4 4 4-4" /></svg></button>
+            <button type="button" class="ctx-btn" (click)="toggleActiveSelectionVisibility()" [title]="activeSelectionVisible() ? (i18n.isRtl() ? 'إخفاء' : 'Hide') : (i18n.isRtl() ? 'إظهار' : 'Show')"><svg class="ico-xs" viewBox="0 0 24 24">@if (activeSelectionVisible()) { <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" /> } @else { <path d="M1 1l22 22M17.9 17.9A10.9 10.9 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.1-5.9" /> }</svg></button>
+            <button type="button" class="ctx-btn is-del" (click)="deleteActiveSelection()" [title]="i18n.isRtl() ? 'حذف' : 'Delete'"><svg class="ico-xs" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14" /></svg></button>
+          </div>
+        }
+
+        <nav class="bottom-dock glass fx nowrap" role="toolbar" [attr.aria-label]="i18n.isRtl() ? 'أدوات الاستوديو' : 'Studio toolbar'" data-testid="studio-bottom-dock">
+          <div class="dock-scroll fx nowrap">
+            <!-- Transform Group -->
+            <button type="button" class="dock-btn" [class.active]="gizmoMode() === 'none'" (click)="setGizmoMode('none')" [title]="i18n.isRtl() ? 'اختيار (V)' : 'Select (V)'">
+              <svg class="ico-xs" viewBox="0 0 24 24"><path d="m3 3 7 18 2.5-7.5L20 11 3 3Z" /></svg>
+              <span class="hide-sm">{{ i18n.isRtl() ? 'اختيار' : 'Select' }}</span>
+            </button>
+            <button type="button" class="dock-btn" [class.active]="gizmoMode() === 'translate'" (click)="setGizmoMode('translate')" [title]="i18n.isRtl() ? 'تحريك (G)' : 'Move (G)'">
+              <svg class="ico-xs" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20m-10-10-3 3m3-3 3 3m-3 17-3-3m3 3 3-3M2 12l3-3m-3 3 3 3m17-3-3-3m3 3-3 3" /></svg>
+              <span class="hide-sm">{{ i18n.isRtl() ? 'تحريك' : 'Move' }}</span>
+            </button>
+            <button type="button" class="dock-btn" [class.active]="gizmoMode() === 'rotate'" (click)="setGizmoMode('rotate')" [title]="i18n.isRtl() ? 'تدوير (R)' : 'Rotate (R)'">
+              <svg class="ico-xs" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0 0V3m0 5h5" /></svg>
+              <span class="hide-sm">{{ i18n.isRtl() ? 'تدوير' : 'Rotate' }}</span>
+            </button>
+            <button type="button" class="dock-btn" [class.active]="gizmoMode() === 'scale'" (click)="setGizmoMode('scale')" [title]="i18n.isRtl() ? 'حجم (S)' : 'Scale (S)'">
+              <svg class="ico-xs" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
+              <span class="hide-sm">{{ i18n.isRtl() ? 'حجم' : 'Scale' }}</span>
+            </button>
+
+            <span class="dock-sep" aria-hidden="true"></span>
+
+            <!-- Real-Estate Quick Actions -->
+            @if (studioMode() === 'assembly') {
+              <button type="button" class="dock-btn" data-testid="quick-rot-neg90" [disabled]="!activeSelectionKind()" (click)="quickRotateActiveYaw(-90)" [title]="i18n.isRtl() ? 'تدوير -90°' : 'Rotate -90°'">
+                <span class="mono ltr iso">-90°</span>
+              </button>
+              <button type="button" class="dock-btn" data-testid="quick-rot-pos90" [disabled]="!activeSelectionKind()" (click)="quickRotateActiveYaw(90)" [title]="i18n.isRtl() ? 'تدوير +90°' : 'Rotate +90°'">
+                <span class="mono ltr iso">+90°</span>
+              </button>
+              <button type="button" class="dock-btn" [disabled]="!activeSelectionKind()" (click)="snapActiveSelectionToFloor()" [title]="i18n.isRtl() ? 'تثبيت للأرض' : 'Snap to Floor'">
+                <svg class="ico-xs" viewBox="0 0 24 24"><path d="M3 18h18M12 4v11m-4-4 4 4 4-4" /></svg>
+                <span class="hide-md">{{ i18n.isRtl() ? 'للأرض' : 'Floor' }}</span>
+              </button>
+              <button type="button" class="dock-btn" data-testid="topdown-toggle-btn" [class.active]="topDownMode()" (click)="toggleTopDownMode()" [title]="i18n.isRtl() ? 'مخطط 2D (T)' : 'Top-Down 2D (T)'">
+                <svg class="ico-xs" viewBox="0 0 24 24"><path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3Zm0-15v15m6-12v15" /></svg>
+                <span class="hide-md">{{ i18n.isRtl() ? 'مخطط 2D' : '2D Plan' }}</span>
+              </button>
+            }
+            <button type="button" class="dock-btn" data-testid="focus-active-btn" (click)="focusActiveRoom()" [title]="i18n.isRtl() ? 'توسيط المحدد (F)' : 'Focus Active (F)'">
+              <svg class="ico-xs" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" /></svg>
+              <span class="hide-md">{{ i18n.isRtl() ? 'توسيط' : 'Focus' }}</span>
+            </button>
+            <button type="button" class="dock-btn" data-testid="focus-all-btn" (click)="focusAllRooms()" [title]="i18n.isRtl() ? 'الشقة كاملة' : 'Overview'">
+              <svg class="ico-xs" viewBox="0 0 24 24"><path d="M3 7V3h4M21 7V3h-4M3 17v4h4M21 17v4h-4" /></svg>
+              <span class="hide-lg">{{ i18n.isRtl() ? 'الكل' : 'All' }}</span>
+            </button>
+            <button type="button" class="dock-btn" data-testid="toggle-grid-btn" [class.active]="gridVisible()" (click)="toggleGridVisible()" [title]="i18n.isRtl() ? 'الشبكة' : 'Grid'">
+              <svg class="ico-xs" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18" /></svg>
+              <span class="hide-lg">{{ i18n.isRtl() ? 'الشبكة' : 'Grid' }}</span>
+            </button>
+
+            <span class="dock-sep" aria-hidden="true"></span>
+
+            <!-- History -->
+            @if (studioMode() === 'assembly') {
+              <button type="button" class="dock-btn" data-testid="undo-btn" [disabled]="!canUndo()" (click)="undo()" [title]="i18n.isRtl() ? 'تراجع (Ctrl+Z)' : 'Undo (Ctrl+Z)'">
+                <svg class="ico-xs" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 1 1 0 11H11" /></svg>
+                <span class="hide-lg">{{ i18n.isRtl() ? 'تراجع' : 'Undo' }}</span>
+              </button>
+              <button type="button" class="dock-btn" data-testid="redo-btn" [disabled]="!canRedo()" (click)="redo()" [title]="i18n.isRtl() ? 'إعادة (Ctrl+Y)' : 'Redo (Ctrl+Y)'">
+                <svg class="ico-xs" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 1 0 0 11H13" /></svg>
+                <span class="hide-lg">{{ i18n.isRtl() ? 'إعادة' : 'Redo' }}</span>
+              </button>
+            }
+          </div>
+
+          <span class="dock-sep" aria-hidden="true"></span>
+
+          <button type="button" class="dock-btn is-toggle" data-testid="toggle-inspector-btn" [class.active]="inspectorOpen()" (click)="toggleInspector()" [title]="i18n.isRtl() ? 'الإعدادات (Tab)' : 'Inspector (Tab)'">
+            <svg class="ico-xs" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
+            <span class="hide-xs">{{ i18n.isRtl() ? 'الإعدادات' : 'Inspector' }}</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Subtle Dismissible Mouse Hint Pill -->
+      @if (showMouseHint()) {
+        <button type="button" class="mouse-hint glass fx nowrap" (click)="showMouseHint.set(false)" [title]="i18n.isRtl() ? 'إخفاء' : 'Dismiss'">
+          <span>{{ i18n.isRtl() ? 'سحب يسار: تدوير · سحب يمين: تحريك · عجلة: تقريب' : 'Drag: Orbit · Right-drag: Pan · Wheel: Zoom' }}</span>
+          <svg class="ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+        </button>
+      }
     </div>
   }
 </div>

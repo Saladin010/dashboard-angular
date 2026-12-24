@@ -1,4 +1,5 @@
 import { AuthService } from '../../core/services/auth.service';
+import { BrandingThemeService } from '../../core/services/branding-theme.service';
 import {
   Component,
   OnInit,
@@ -87,6 +88,18 @@ export interface StaleDoorwayPairItem {
   maxId: string;
   labelA: string;
   labelB: string;
+}
+
+interface StudioHistorySnapshot {
+  roomOrder: string[];
+  rooms: AssembledRoomState[];
+  activeInstanceId: string;
+  defaultInstanceId: string;
+  stagedFurniture: StagedFurnitureItemDto[];
+  selectedFurnitureId: string | null;
+  furnitureFloorLockedMap: Record<string, boolean>;
+  furnitureVisible: boolean;
+  staleDoorwayPairs: string[];
 }
 
 interface RoomStudioState {
@@ -206,6 +219,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
   readonly i18n = inject(I18nService);
 
   private readonly auth = inject(AuthService);
+  private readonly brandingTheme = inject(BrandingThemeService);
   @ViewChild('viewerFrame') viewerFrame?: ElementRef<HTMLIFrameElement>;
   readonly previewOpen = signal(false);
   readonly previewUrl = computed(() => {
@@ -221,6 +235,18 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
   readonly MAX_TRIANGLES_BUDGET = 2_000_000;
   readonly MAX_FURNITURE_PER_ROOM = MAX_FURNITURE_PER_ROOM;
   readonly MAX_FURNITURE_PER_PROPERTY = MAX_FURNITURE_PER_PROPERTY;
+  readonly MAX_UNDO_STEPS = 25;
+
+  // Full-Viewport Spatial UI State
+  readonly inspectorOpen = signal<boolean>(typeof window !== 'undefined' ? window.innerWidth >= 1024 : true);
+  readonly gridVisible = signal<boolean>(true);
+  readonly showMouseHint = signal<boolean>(true);
+  readonly undoCount = signal<number>(0);
+  readonly redoCount = signal<number>(0);
+  readonly canUndo = computed<boolean>(() => this.undoCount() > 0);
+  readonly canRedo = computed<boolean>(() => this.redoCount() > 0);
+  private undoStack: StudioHistorySnapshot[] = [];
+  private redoStack: StudioHistorySnapshot[] = [];
 
   // Assembly Sidebar Tabs & Virtual Staging
   readonly activeStudioTab = signal<'rooms' | 'doors' | 'furniture'>('rooms');
@@ -362,8 +388,42 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
   });
 
   readonly editorSafeUrl = computed<SafeResourceUrl>(() => {
-    const base = API_CONFIG.studioBaseUrl || 'https://studio-editor-dmx.pages.dev';
-    return this.sanitizer.bypassSecurityTrustResourceUrl(base);
+    const raw = API_CONFIG.studioBaseUrl || 'https://studio-editor-dmx.pages.dev';
+    const url = new URL(raw);
+    url.searchParams.set('embed', '1');
+    return this.sanitizer.bypassSecurityTrustResourceUrl(url.href);
+  });
+
+  readonly completeSessions = computed<PropertyStudioSessionDto[]>(() =>
+    this.sessions().filter(
+      (s) =>
+        s.completedGlbRoomsCount > 0 &&
+        (s.rooms || []).some((r) => r.isSelectable && r.isGlb && !!r.signedModelUrl)
+    )
+  );
+
+  readonly incompleteSessions = computed<PropertyStudioSessionDto[]>(() => {
+    const completeIds = new Set(this.completeSessions().map((s) => s.scanJobId));
+    return this.sessions().filter((s) => !completeIds.has(s.scanJobId));
+  });
+
+  readonly activeFurnitureItem = computed<StagedFurnitureItemDto | null>(() => {
+    const id = this.selectedFurnitureId();
+    if (!id) return null;
+    return this.stagedFurniture().find((f) => f.instanceId === id) ?? null;
+  });
+
+  readonly activeSelectionKind = computed<'furniture' | 'room' | null>(() =>
+    this.activeFurnitureItem() ? 'furniture' : this.activeAssemblyRoom() ? 'room' : null
+  );
+
+  readonly activeSelectionLabel = computed<string>(
+    () => this.activeFurnitureItem()?.label || this.activeAssemblyRoom()?.displayLabel || ''
+  );
+
+  readonly activeSelectionVisible = computed<boolean>(() => {
+    if (this.activeFurnitureItem()) return this.furnitureVisible();
+    return this.activeAssemblyRoom()?.visible ?? true;
   });
 
   // MED-01: O(1) Map lookups for sessions & assembled rooms
@@ -497,12 +557,69 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
     return (this.scanPreview()?.rooms || []).filter((r) => r.roomId !== currentId);
   });
 
-  @HostListener('document:keydown.escape')
+  @HostListener('document:keydown', ['$event'])
+  onDocumentKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      if (this.pendingDoorwayPrompt() || this.isPlacingHotspot() || this.previewOpen()) {
+        this.onEscapeKey();
+      }
+      return;
+    }
+
+    if (this.studioMode() === 'picker') return;
+
+    const target = event.target as HTMLElement | null;
+    const tag = target?.tagName?.toLowerCase();
+    const isEditable =
+      tag === 'input' ||
+      tag === 'textarea' ||
+      tag === 'select' ||
+      Boolean(target?.isContentEditable);
+    if (isEditable) return;
+
+    if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+      const lower = event.key.toLowerCase();
+      if (lower === 'z' && !event.shiftKey) {
+        event.preventDefault();
+        this.undo();
+        return;
+      }
+      if (lower === 'y' || (lower === 'z' && event.shiftKey)) {
+        event.preventDefault();
+        this.redo();
+        return;
+      }
+      return;
+    }
+
+    if (event.altKey) return;
+
+    const key = event.key.toLowerCase();
+    if (key === 'tab') {
+      event.preventDefault();
+      this.toggleInspector();
+    } else if (key === 'v') {
+      this.setGizmoMode('none');
+    } else if (key === 'g') {
+      this.setGizmoMode('translate');
+    } else if (key === 'r') {
+      this.setGizmoMode('rotate');
+    } else if (key === 's') {
+      this.setGizmoMode('scale');
+    } else if (key === 't' && this.studioMode() === 'assembly') {
+      void this.toggleTopDownMode();
+    } else if (key === 'f') {
+      this.focusActiveRoom();
+    }
+  }
+
   onEscapeKey(): void {
     if (this.pendingDoorwayPrompt()) {
       this.cancelDoorwayPrompt();
     } else if (this.isPlacingHotspot()) {
       this.cancelHotspotPlacement();
+    } else if (this.previewOpen()) {
+      this.previewOpen.set(false);
     }
   }
 
@@ -530,11 +647,13 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
         this.studioMode.set('assembly');
         this.propertyId.set(propId);
         this.scanId.set('');
+        this.brandingTheme.load();
         this.loadAssemblyStudio();
       } else if (scanId) {
         this.studioMode.set('legacy');
         this.scanId.set(scanId);
         this.propertyId.set('');
+        this.brandingTheme.load();
         this.loadScanPreview();
       } else {
         this.studioMode.set('picker');
@@ -698,6 +817,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
         this.activeInstanceId.set(defaultId);
         this.editorTotalTriangles.set(null);
         this.assemblyLoadProgress.set(null);
+        this.clearHistory();
         this.isDirty.set(false);
 
         const active = defaultId ? nextMap.get(defaultId) ?? null : null;
@@ -768,6 +888,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
       return;
     }
 
+    this.pushUndoSnapshot();
     const instanceId = generateInstanceId();
     const existingRooms = this.assembledRooms();
     const duplicateCount = existingRooms.filter(
@@ -853,6 +974,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
   toggleRoomVisibility(instanceId: string): void {
     const existing = this.assembledRoomsMap().get(instanceId);
     if (!existing) return;
+    this.pushUndoSnapshot();
     const visible = !existing.visible;
     const nextMap = new Map(this.assembledRoomsMap());
     nextMap.set(instanceId, { ...existing, visible });
@@ -873,6 +995,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
       if (!confirmed) {
         return;
       }
+      this.pushUndoSnapshot();
       const removedIds = new Set(roomFurniture.map((f) => f.instanceId));
       this.stagedFurniture.update((items) => items.filter((f) => f.roomInstanceId !== instanceId));
       const nextFloorMap = { ...this.furnitureFloorLockedMap() };
@@ -884,6 +1007,8 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
       if (this.selectedFurnitureId() && removedIds.has(this.selectedFurnitureId()!)) {
         this.selectedFurnitureId.set(null);
       }
+    } else {
+      this.pushUndoSnapshot();
     }
 
     const nextMap = new Map<string, AssembledRoomState>();
@@ -942,9 +1067,279 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
     this.sendToEditor('studio:setGizmoMode', { mode });
   }
 
+  toggleInspector(): void {
+    this.inspectorOpen.update((v) => !v);
+  }
+
+  focusActiveRoom(): void {
+    this.sendToEditor('studio:focusActiveRoom', {});
+  }
+
+  focusAllRooms(): void {
+    this.sendToEditor('studio:focusAllRooms', {});
+  }
+
+  toggleGridVisible(): void {
+    const next = !this.gridVisible();
+    this.gridVisible.set(next);
+    this.sendToEditor('studio:setGridVisible', { visible: next });
+  }
+
+  quickRotateActiveYaw(deltaDeg: number): void {
+    if (!Number.isFinite(deltaDeg) || deltaDeg === 0) return;
+    const furn = this.activeFurnitureItem();
+    if (furn) {
+      const currentYaw = furn.transform.rotationEulerDeg[1] ?? 0;
+      const wrapped = ((((currentYaw + deltaDeg) % 360) + 540) % 360) - 180;
+      const rot: [number, number, number] = [
+        furn.transform.rotationEulerDeg[0],
+        Number(wrapped.toFixed(2)),
+        furn.transform.rotationEulerDeg[2]
+      ];
+      this.onUpdateFurnitureTransform({
+        instanceId: furn.instanceId,
+        transform: { ...furn.transform, rotationEulerDeg: rot }
+      });
+      return;
+    }
+
+    const room = this.activeAssemblyRoom();
+    if (!room) return;
+    this.pushUndoSnapshot();
+    const currentYaw = room.transform.rotationEulerDeg[1] ?? 0;
+    const wrapped = ((((currentYaw + deltaDeg) % 360) + 540) % 360) - 180;
+    this.dockNonOrthogonalWarning.set(false);
+    this.updateActiveRoomTransform((prev) => ({
+      ...prev,
+      rotationEulerDeg: [prev.rotationEulerDeg[0], Number(wrapped.toFixed(2)), prev.rotationEulerDeg[2]]
+    }));
+  }
+
+  snapActiveSelectionToFloor(): void {
+    const furn = this.activeFurnitureItem();
+    if (furn) {
+      this.onSnapFurnitureToFloor(furn.instanceId);
+      return;
+    }
+    const room = this.activeAssemblyRoom();
+    if (room) {
+      void this.onAlignSelectedFloor(room.instanceId);
+    }
+  }
+
+  toggleActiveSelectionVisibility(): void {
+    if (this.activeFurnitureItem()) {
+      this.onToggleFurnitureVisible(!this.furnitureVisible());
+      return;
+    }
+    const room = this.activeAssemblyRoom();
+    if (room) {
+      this.toggleRoomVisibility(room.instanceId);
+    }
+  }
+
+  deleteActiveSelection(): void {
+    const furn = this.activeFurnitureItem();
+    if (furn) {
+      this.onRemoveFurniture(furn.instanceId);
+      return;
+    }
+    const room = this.activeAssemblyRoom();
+    if (room) {
+      this.removeAssemblyRoom(room.instanceId);
+    }
+  }
+
+  private captureSnapshot(): StudioHistorySnapshot {
+    const floorMapCopy: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(this.furnitureFloorLockedMap())) {
+      floorMapCopy[k] = v;
+    }
+    return {
+      roomOrder: [...this.roomOrder()],
+      rooms: this.assembledRooms().map((r) => ({
+        ...r,
+        transform: cloneTransform(r.transform),
+        cropBounds: r.cropBounds ? ([...r.cropBounds] as CropBoxBoundsTuple) : null,
+        spawnPose: r.spawnPose
+          ? {
+              position: [...r.spawnPose.position] as [number, number, number],
+              target: [...r.spawnPose.target] as [number, number, number],
+              fov: r.spawnPose.fov
+            }
+          : null,
+        hotspots: (r.hotspots || []).map((h) => ({
+          ...h,
+          position: [...h.position] as [number, number, number]
+        }))
+      })),
+      activeInstanceId: this.activeInstanceId(),
+      defaultInstanceId: this.defaultInstanceId(),
+      stagedFurniture: this.stagedFurniture().map((f) => ({
+        ...f,
+        transform: cloneTransform(f.transform),
+        dimensionsMeters: f.dimensionsMeters ? { ...f.dimensionsMeters } : null
+      })),
+      selectedFurnitureId: this.selectedFurnitureId(),
+      furnitureFloorLockedMap: floorMapCopy,
+      furnitureVisible: this.furnitureVisible(),
+      staleDoorwayPairs: Array.from(this.staleDoorwayPairs())
+    };
+  }
+
+  private pushUndoSnapshot(): void {
+    if (this.studioMode() !== 'assembly') return;
+    this.undoStack.push(this.captureSnapshot());
+    if (this.undoStack.length > this.MAX_UNDO_STEPS) {
+      this.undoStack.shift();
+    }
+    this.redoStack = [];
+    this.undoCount.set(this.undoStack.length);
+    this.redoCount.set(0);
+  }
+
+  private clearHistory(): void {
+    this.undoStack = [];
+    this.redoStack = [];
+    this.undoCount.set(0);
+    this.redoCount.set(0);
+  }
+
+  private restoreSnapshot(target: StudioHistorySnapshot, previous: StudioHistorySnapshot): void {
+    const prevRoomsById = new Map(previous.rooms.map((r) => [r.instanceId, r]));
+    const nextRoomsMap = new Map<string, AssembledRoomState>();
+    for (const r of target.rooms) {
+      nextRoomsMap.set(r.instanceId, {
+        ...r,
+        transform: cloneTransform(r.transform),
+        cropBounds: r.cropBounds ? ([...r.cropBounds] as CropBoxBoundsTuple) : null,
+        hotspots: (r.hotspots || []).map((h) => ({
+          ...h,
+          position: [...h.position] as [number, number, number]
+        }))
+      });
+    }
+
+    this.assembledRoomsMap.set(nextRoomsMap);
+    this.roomOrder.set([...target.roomOrder]);
+    this.activeInstanceId.set(target.activeInstanceId);
+    this.defaultInstanceId.set(target.defaultInstanceId);
+    this.stagedFurniture.set(target.stagedFurniture.map((f) => ({ ...f, transform: cloneTransform(f.transform) })));
+    this.selectedFurnitureId.set(target.selectedFurnitureId);
+    this.furnitureFloorLockedMap.set({ ...target.furnitureFloorLockedMap });
+    this.furnitureVisible.set(target.furnitureVisible);
+    this.staleDoorwayPairs.set(new Set(target.staleDoorwayPairs));
+    this.applyAssemblyCropSliders(target.activeInstanceId ? (nextRoomsMap.get(target.activeInstanceId) ?? null) : null);
+    this.refreshHotspotTargetDefault();
+    this.isDirty.set(true);
+
+    // Sync room diffs cleanly back to studio-editor without reloading unchanged meshes
+    for (const prevRoom of previous.rooms) {
+      if (!nextRoomsMap.has(prevRoom.instanceId)) {
+        this.sendToEditor('studio:removeRoomInstance', { instanceId: prevRoom.instanceId });
+      }
+    }
+    for (const room of nextRoomsMap.values()) {
+      const prevRoom = prevRoomsById.get(room.instanceId);
+      if (!prevRoom) {
+        if (room.signedModelUrl) {
+          this.sendToEditor('studio:addRoomInstance', {
+            instanceId: room.instanceId,
+            signedModelUrl: room.signedModelUrl,
+            displayLabel: room.displayLabel,
+            transform: room.transform,
+            cropBounds: room.cropBounds,
+            visible: room.visible,
+            select: room.instanceId === target.activeInstanceId,
+            focus: false
+          });
+        }
+      } else {
+        if (this.transformsDiffer(prevRoom.transform, room.transform)) {
+          this.sendToEditor('studio:setRoomTransform', {
+            instanceId: room.instanceId,
+            transform: room.transform
+          });
+        }
+        if (prevRoom.visible !== room.visible) {
+          this.sendToEditor('studio:setRoomVisibility', {
+            instanceId: room.instanceId,
+            visible: room.visible
+          });
+        }
+        const prevCrop = JSON.stringify(prevRoom.cropBounds ?? null);
+        const nextCrop = JSON.stringify(room.cropBounds ?? null);
+        if (prevCrop !== nextCrop) {
+          this.sendToEditor('studio:setRoomCropBox', {
+            instanceId: room.instanceId,
+            bounds: room.cropBounds,
+            commit: true
+          });
+        }
+      }
+    }
+
+    // Sync furniture diffs cleanly back to studio-editor
+    const prevFurnById = new Map(previous.stagedFurniture.map((f) => [f.instanceId, f]));
+    const nextFurnById = new Map(target.stagedFurniture.map((f) => [f.instanceId, f]));
+    for (const prevF of previous.stagedFurniture) {
+      if (!nextFurnById.has(prevF.instanceId)) {
+        this.sendToEditor('studio:removeFurniture', { instanceId: prevF.instanceId });
+      }
+    }
+    for (const furn of nextFurnById.values()) {
+      const prevF = prevFurnById.get(furn.instanceId);
+      if (!prevF) {
+        if (furn.signedModelUrl) {
+          this.sendToEditor('studio:addFurniture', {
+            instanceId: furn.instanceId,
+            furnitureAssetId: furn.furnitureAssetId,
+            roomInstanceId: furn.roomInstanceId,
+            signedModelUrl: furn.signedModelUrl,
+            transform: cloneTransform(furn.transform),
+            label: furn.label ?? null
+          });
+        }
+      } else if (this.transformsDiffer(prevF.transform, furn.transform)) {
+        const floorLocked = target.furnitureFloorLockedMap[furn.instanceId] !== false;
+        this.sendToEditor('studio:updateFurnitureTransform', {
+          instanceId: furn.instanceId,
+          transform: cloneTransform(furn.transform),
+          floorLocked
+        });
+      }
+    }
+    if (previous.furnitureVisible !== target.furnitureVisible) {
+      this.sendToEditor('studio:setFurnitureVisible', { visible: target.furnitureVisible });
+    }
+    this.sendToEditor('studio:selectRoomInstance', { instanceId: target.activeInstanceId || null, focus: false });
+    this.hotspotSyncRevision.update((v) => v + 1);
+  }
+
+  undo(): void {
+    if (this.studioMode() !== 'assembly' || this.undoStack.length === 0) return;
+    const current = this.captureSnapshot();
+    const target = this.undoStack.pop()!;
+    this.redoStack.push(current);
+    this.undoCount.set(this.undoStack.length);
+    this.redoCount.set(this.redoStack.length);
+    this.restoreSnapshot(target, current);
+  }
+
+  redo(): void {
+    if (this.studioMode() !== 'assembly' || this.redoStack.length === 0) return;
+    const current = this.captureSnapshot();
+    const target = this.redoStack.pop()!;
+    this.undoStack.push(current);
+    this.undoCount.set(this.undoStack.length);
+    this.redoCount.set(this.redoStack.length);
+    this.restoreSnapshot(target, current);
+  }
+
   onTransformPositionChange(axis: 0 | 1 | 2, rawValue: number | string): void {
     const val = Number(rawValue);
     if (!Number.isFinite(val)) return;
+    this.pushUndoSnapshot();
     this.updateActiveRoomTransform((prev) => {
       const pos: [number, number, number] = [...prev.position];
       pos[axis] = Number(val.toFixed(3));
@@ -955,6 +1350,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
   onTransformRotationChange(axis: 0 | 1 | 2, rawValue: number | string): void {
     const val = Number(rawValue);
     if (!Number.isFinite(val)) return;
+    this.pushUndoSnapshot();
     this.updateActiveRoomTransform((prev) => {
       const rot: [number, number, number] = [...prev.rotationEulerDeg];
       rot[axis] = Number(val.toFixed(2));
@@ -966,6 +1362,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
     const val = Number(rawValue);
     if (!Number.isFinite(val)) return;
     const clamped = Math.max(0.05, Math.min(20, Number(val.toFixed(3))));
+    this.pushUndoSnapshot();
     this.updateActiveRoomTransform((prev) => {
       if (prev.scaleAxes && prev.scale > 0) {
         const ratio = clamped / prev.scale;
@@ -1315,6 +1712,10 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
         : {})
     };
 
+    if (isFinal && changed) {
+      this.pushUndoSnapshot();
+    }
+
     const nextMap = new Map(this.assembledRoomsMap());
     nextMap.set(instanceId, nextRoom);
     this.assembledRoomsMap.set(nextMap);
@@ -1502,6 +1903,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
     }
 
     const instanceId = generateInstanceId();
+    this.pushUndoSnapshot();
     const initialTransform: RoomTransformDto = {
       position: [...activeRoom.transform.position] as [number, number, number],
       rotationEulerDeg: [0, 0, 0],
@@ -1557,6 +1959,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
       scaleAxes: null
     });
 
+    this.pushUndoSnapshot();
     this.stagedFurniture.update((list) =>
       list.map((item) =>
         item.instanceId === evt.instanceId ? { ...item, transform: nextTransform } : item
@@ -1598,6 +2001,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
   }
 
   onSnapFurnitureToFloor(instanceId: string): void {
+    this.pushUndoSnapshot();
     this.furnitureFloorLockedMap.update((map) => ({ ...map, [instanceId]: true }));
     this.isDirty.set(true);
     this.sendToEditor('studio:snapFurnitureToFloor', { instanceId });
@@ -1605,6 +2009,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
 
   onRemoveFurniture(instanceId: string): void {
     if (!this.stagedFurniture().some((f) => f.instanceId === instanceId)) return;
+    this.pushUndoSnapshot();
     this.stagedFurniture.update((list) => list.filter((f) => f.instanceId !== instanceId));
     this.furnitureFloorLockedMap.update((map) => {
       const next = { ...map };
@@ -1904,6 +2309,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
       const id = this.activeInstanceId();
       const existing = id ? this.assembledRoomsMap().get(id) : undefined;
       if (existing) {
+        if (commit) this.pushUndoSnapshot();
         const nextMap = new Map(this.assembledRoomsMap());
         nextMap.set(id, { ...existing, cropBounds: bounds });
         this.assembledRoomsMap.set(nextMap);
@@ -1930,6 +2336,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
       const id = this.activeInstanceId();
       const existing = id ? this.assembledRoomsMap().get(id) : undefined;
       if (existing) {
+        this.pushUndoSnapshot();
         const nextMap = new Map(this.assembledRoomsMap());
         nextMap.set(id, { ...existing, cropBounds: null });
         this.assembledRoomsMap.set(nextMap);
@@ -2014,6 +2421,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
       targetPose: targetRoom?.spawnPose ?? null
     };
 
+    this.pushUndoSnapshot();
     const nextMap = new Map(this.assembledRoomsMap());
     nextMap.set(sourceId, {
       ...sourceRoom,
@@ -2182,6 +2590,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
     const targetRoom = currentMap.get(targetId);
     if (!sourceRoom || !targetRoom) return;
 
+    this.pushUndoSnapshot();
     const idA = `doorway_${pairId}_a`;
     const idB = `doorway_${pairId}_b`;
 
@@ -2260,6 +2669,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
     if (!room) return;
 
     const removed = room.hotspots.find((h) => h.id === hotspotId);
+    this.pushUndoSnapshot();
     const nextMap = new Map(this.assembledRoomsMap());
     const remainingHotspots = room.hotspots.filter((h) => h.id !== hotspotId);
     nextMap.set(id, {

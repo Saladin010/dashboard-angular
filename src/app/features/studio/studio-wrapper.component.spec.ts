@@ -1625,4 +1625,127 @@ describe('StudioWrapperComponent (Property Assembly Studio)', () => {
     component.onEscapeKey();
     expect(component.isPlacingHotspot()).toBeFalse();
   });
+
+  it('toggles inspector drawer via Tab, passes embed=1 in editor URL, and ignores shortcuts inside inputs', () => {
+    bootstrapAssembly();
+    const iframeSrc = component.editorFrame!.nativeElement.getAttribute('src') || '';
+    expect(iframeSrc).toContain('embed=1');
+
+    const initialOpen = component.inspectorOpen();
+    component.onDocumentKeyDown(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }));
+    expect(component.inspectorOpen()).toBe(!initialOpen);
+
+    // Shortcuts ignored inside <input>
+    const inputEl = document.createElement('input');
+    document.body.appendChild(inputEl);
+    try {
+      const modeBefore = component.gizmoMode();
+      const inputEvt = new KeyboardEvent('keydown', { key: 'r', cancelable: true });
+      Object.defineProperty(inputEvt, 'target', { value: inputEl });
+      component.onDocumentKeyDown(inputEvt);
+      expect(component.gizmoMode()).toBe(modeBefore);
+    } finally {
+      inputEl.remove();
+    }
+
+    // Outside input, shortcuts trigger gizmo changes
+    component.onDocumentKeyDown(new KeyboardEvent('keydown', { key: 'r' }));
+    expect(component.gizmoMode()).toBe('rotate');
+    component.onDocumentKeyDown(new KeyboardEvent('keydown', { key: 'v' }));
+    expect(component.gizmoMode()).toBe('none');
+    component.onDocumentKeyDown(new KeyboardEvent('keydown', { key: 'g' }));
+    expect(component.gizmoMode()).toBe('translate');
+  });
+
+  it('manages a 25-step Undo/Redo snapshot stack and quick ±90° Y rotation', () => {
+    bootstrapAssembly();
+    const s1 = component.sessions()[0];
+    component.addRoomFromSession(s1, s1.rooms[0]);
+    const instId = component.activeInstanceId();
+
+    const postSpy = mockEditorBridge(() => ({ success: true }));
+
+    // Quick ±90° Y rotation
+    component.quickRotateActiveYaw(90);
+    expect(component.assembledRoomsMap().get(instId)!.transform.rotationEulerDeg[1]).toBe(90);
+    component.quickRotateActiveYaw(-90);
+    expect(component.assembledRoomsMap().get(instId)!.transform.rotationEulerDeg[1]).toBe(0);
+
+    // Undo / Redo restores exact transforms and syncs to iframe
+    component.undo();
+    expect(component.assembledRoomsMap().get(instId)!.transform.rotationEulerDeg[1]).toBe(90);
+    component.redo();
+    expect(component.assembledRoomsMap().get(instId)!.transform.rotationEulerDeg[1]).toBe(0);
+    expect(postSpy).toHaveBeenCalledWith(
+      jasmine.objectContaining({ type: 'studio:setRoomTransform' }),
+      API_CONFIG.studioBaseUrl
+    );
+
+    // Enforce 25-step cap
+    for (let i = 1; i <= 30; i++) {
+      component.onTransformPositionChange(0, i);
+    }
+    expect(component.undoCount()).toBe(25);
+  });
+
+  it('separates failed/empty (0 GLB) sessions into collapsed incomplete sessions group and sends focus/grid commands', () => {
+    const failedScanId = 'scan-failed-0000';
+    bootstrapAssembly(
+      createStudioPayload({
+        sessions: [
+          ...createStudioPayload().sessions,
+          {
+            scanJobId: failedScanId,
+            captureMode: 'RoomByRoom',
+            status: 'Failed',
+            createdAt: '2026-12-20T10:00:00Z',
+            completedGlbRoomsCount: 0,
+            rooms: [
+              {
+                scanJobId: failedScanId,
+                roomId: 'broken',
+                roomLabel: 'غرفة فاشلة',
+                sortOrder: 0,
+                status: 'Failed',
+                outputR2Key: null,
+                signedModelUrl: null,
+                gaussianCount: 0,
+                isGlb: false,
+                isSelectable: false
+              }
+            ]
+          }
+        ]
+      })
+    );
+
+    expect(component.completeSessions().length).toBe(2);
+    expect(component.incompleteSessions().map((s) => s.scanJobId)).toEqual([failedScanId]);
+    const incompleteEl = fixture.debugElement.nativeElement.querySelector(
+      '[data-testid="incomplete-sessions-group"]'
+    ) as HTMLDetailsElement | null;
+    expect(incompleteEl).toBeTruthy();
+    expect(incompleteEl!.open).toBeFalse();
+
+    const postSpy = mockEditorBridge(() => ({ ok: true }));
+    component.focusActiveRoom();
+    expect(postSpy).toHaveBeenCalledWith(
+      { type: 'studio:focusActiveRoom', payload: {} },
+      API_CONFIG.studioBaseUrl
+    );
+
+    component.focusAllRooms();
+    expect(postSpy).toHaveBeenCalledWith(
+      { type: 'studio:focusAllRooms', payload: {} },
+      API_CONFIG.studioBaseUrl
+    );
+
+    expect(component.gridVisible()).toBeTrue();
+    component.toggleGridVisible();
+    expect(component.gridVisible()).toBeFalse();
+    expect(postSpy).toHaveBeenCalledWith(
+      { type: 'studio:setGridVisible', payload: { visible: false } },
+      API_CONFIG.studioBaseUrl
+    );
+  });
 });

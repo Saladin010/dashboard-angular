@@ -110,7 +110,7 @@ const MAX_METERS = 500;
   `,
   styles: [`
     :host { display:block; }
-    .mi-panel { display:flex; flex-direction:column; gap:.48rem; background:#141312; border:1px solid #ffffff14; border-radius:8px; padding:.6rem; }
+    .mi-panel { display:flex; flex-direction:column; gap:.42rem; background:#141312; border:1px solid #ffffff14; border-radius:8px; padding:.55rem; }
     .mi-head { display:flex; justify-content:space-between; align-items:center; gap:.4rem; flex-wrap:wrap; }
     .mi-title { font-size:.73rem; font-weight:500; color:#eeeae3; }
     .mi-badge { font-family:'JetBrains Mono',monospace; font-size:.67rem; font-variant-numeric:tabular-nums; color:#7dd3fc; background:#38bdf817; border:1px solid #38bdf83d; padding:.1rem .45rem; border-radius:999px; unicode-bidi:isolate; }

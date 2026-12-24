@@ -113,7 +113,7 @@ const CATEGORY_SVG_PATHS: Record<FurnitureCategory, string> = {
             </div>
             <div class="yaw-row">
               <input type="range" min="0" max="360" step="1" class="fs-range" [ngModel]="normalizeYaw(item.transform.rotationEulerDeg[1])" (ngModelChange)="onYawChange(item, $event)" />
-              <button type="button" class="fs-btn" data-testid="furniture-snap-90-btn" (click)="onSnapYaw90(item)">+90°</button>
+              <button type="button" class="fs-btn" dir="ltr" data-testid="furniture-snap-90-btn" (click)="onSnapYaw90(item)">+90°</button>
             </div>
           </div>
 
@@ -224,12 +224,15 @@ const CATEGORY_SVG_PATHS: Record<FurnitureCategory, string> = {
     .fs-yaw { display:flex; flex-direction:column; gap:.2rem; } .yaw-row { display:flex; align-items:center; gap:.4rem; } .yaw-val { font-size:.7rem; color:#7dd3fc; }
     .fs-range { flex:1; accent-color:var(--ref-brand-primary); cursor:pointer; }
     .fs-lock { display:inline-flex; align-items:center; gap:.32rem; font-size:.7rem; color:#d8d1c5; cursor:pointer; input { accent-color:var(--ref-brand-primary); } }
-    .fs-list { display:flex; flex-direction:column; gap:.25rem; max-height:130px; overflow-y:auto; }
+    .fs-list { display:flex; flex-direction:column; gap:.25rem; max-height:130px; overflow-y:auto; scrollbar-width:thin; scrollbar-color:#ffffff2e transparent; }
     .fs-row { display:flex; justify-content:space-between; align-items:center; gap:.35rem; padding:.32rem .5rem; border-radius:6px; border:1px solid #ffffff14; background:#1c1b19; font-size:.73rem; cursor:pointer; transition:.4s ease; &:hover { background:#24221f; } &.active { border-color:var(--ref-brand-primary); background:#10b9811a; } }
     .fs-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .fs-chips { display:flex; gap:.28rem; flex-wrap:wrap; }
     .fs-chip { display:inline-flex; align-items:center; gap:.26rem; padding:.22rem .52rem; border-radius:999px; border:1px solid #ffffff14; background:#1c1b19; color:#a49d92; font-size:.67rem; font-weight:500; cursor:pointer; transition:.4s ease; svg { width:11px; height:11px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; } &:hover { color:#eeeae3; border-color:#eeeae338; } &.active { background:var(--ref-brand-primary); border-color:var(--ref-brand-primary); color:var(--ref-brand-contrast); } }
-    .fs-cat-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; max-height:260px; overflow-y:auto; }
+    .fs-cat-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; max-height:240px; overflow-y:auto; scrollbar-width:thin; scrollbar-color:#ffffff2e transparent; }
+    .fs-list::-webkit-scrollbar,.fs-cat-grid::-webkit-scrollbar { width:5px; }
+    .fs-list::-webkit-scrollbar-track,.fs-cat-grid::-webkit-scrollbar-track { background:transparent; }
+    .fs-list::-webkit-scrollbar-thumb,.fs-cat-grid::-webkit-scrollbar-thumb { background:#ffffff26; border-radius:999px; }
     .catalog-item-btn { display:flex; flex-direction:column; align-items:center; gap:.26rem; padding:.42rem; border-radius:8px; border:1px solid #ffffff14; background:#1c1b19; color:#eeeae3; text-align:center; cursor:pointer; transition:.4s ease,transform .45s var(--ease-tactile); &:hover:not(:disabled) { background:#24221f; border-color:var(--ref-brand-primary); transform:translateY(-2px); } &:disabled { opacity:.42; cursor:not-allowed; } }
     .fs-thumb { width:100%; height:56px; border-radius:6px; overflow:hidden; display:flex; align-items:center; justify-content:center; border:1px solid #ffffff14; background:repeating-conic-gradient(#252320 0 25%,#141312 0 50%) 0 0/12px 12px; img { width:100%; height:100%; object-fit:cover; } svg { width:26px; height:26px; fill:none; stroke:#a49d92; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; } }
     .mini-name { font-size:.71rem; font-weight:500; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
