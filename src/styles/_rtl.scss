@@ -43,3 +43,28 @@
     margin-left: 0;
   }
 }
+
+// Reference font-stack & directional utilities (RTL-safe)
+[dir='rtl'] {
+  .ref-font-stack {
+    font-family: var(--font-ref-stack, 'Hanken Grotesk', 'IBM Plex Sans Arabic', 'Cairo', sans-serif);
+    direction: rtl;
+    text-align: right;
+  }
+
+  .ref-dir-flip {
+    transform: scaleX(-1);
+  }
+}
+
+[dir='ltr'] {
+  .ref-font-stack {
+    font-family: var(--font-ref-latin, 'Hanken Grotesk', system-ui, sans-serif);
+    direction: ltr;
+    text-align: left;
+  }
+
+  .ref-dir-flip {
+    transform: none;
+  }
+}

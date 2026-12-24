@@ -366,4 +366,23 @@ describe('FurnitureCatalogComponent', () => {
     expect(component.aiJobs()[0].isShared).toBe(true);
     component.ngOnDestroy();
   });
+
+  it('renders zero emojis, switches GLB/AI modes cleanly, and handles Escape close priority', () => {
+    const text = (fixture.nativeElement.textContent || '') as string;
+    expect(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(text)).toBeFalse();
+
+    component.openUploadModal('glb');
+    component.uploadError.set('err');
+    component.switchUploadMode('ai');
+    expect(component.uploadMode()).toBe('ai');
+    expect(component.uploadError()).toBeNull();
+
+    component.openEditModal(component.assets()[0]);
+    component.onEscapeKey();
+    expect(component.editingAsset()).toBeNull();
+    expect(component.showUploadModal()).toBeTrue();
+
+    component.onEscapeKey();
+    expect(component.showUploadModal()).toBeFalse();
+  });
 });

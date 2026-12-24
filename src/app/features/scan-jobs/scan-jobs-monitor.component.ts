@@ -7,6 +7,8 @@ import { ScansService } from '../../core/services/scans.service';
 import { PropertiesService } from '../../core/services/properties.service';
 import { AuthService } from '../../core/services/auth.service';
 import { I18nService } from '../../core/services/i18n.service';
+import { BrandingThemeService } from '../../core/services/branding-theme.service';
+import { RevealOnScrollDirective, TextLineRevealDirective } from '../../shared/motion';
 import {
   ScanJobDto,
   ScanRoomJobDto,
@@ -48,7 +50,10 @@ const UPLOAD_CUTOFF_MS = 48 * 60 * 60 * 1000;
 @Component({
   selector: 'app-scan-jobs-monitor',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, RevealOnScrollDirective, TextLineRevealDirective],
+  host: {
+    '(document:keydown.escape)': 'onEscapeKey()'
+  },
   templateUrl: './scan-jobs-monitor.component.html',
   styleUrls: ['./scan-jobs-monitor.component.scss']
 })
@@ -67,7 +72,16 @@ export class ScanJobsMonitorComponent implements OnInit, OnDestroy {
 
   readonly authService = inject(AuthService);
   readonly i18n = inject(I18nService);
+  readonly brandingTheme = inject(BrandingThemeService);
   private readonly route = inject(ActivatedRoute);
+
+  onEscapeKey(): void {
+    if (this.showTokenModal()) {
+      this.showTokenModal.set(false);
+    } else if (this.showCreateModal() && !this.isUploadingScan()) {
+      this.showCreateModal.set(false);
+    }
+  }
 
   searchScanIdInput = '';
   readonly showDirectSearch = signal<boolean>(false);

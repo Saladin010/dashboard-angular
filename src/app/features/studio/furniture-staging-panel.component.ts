@@ -30,15 +30,15 @@ export function normalizeYawDeg(yaw: number): number {
   return Number(mod.toFixed(1));
 }
 
-const CATEGORY_ICONS: Record<FurnitureCategory, string> = {
-  Sofa: '🛋️',
-  Bed: '🛏️',
-  Dining: '🍽️',
-  Table: '🪵',
-  Chair: '🪑',
-  Storage: '🗄️',
-  Decor: '🖼️',
-  Lighting: '💡'
+const CATEGORY_SVG_PATHS: Record<FurnitureCategory, string> = {
+  Sofa: 'M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3M2 14a2 2 0 0 1 4 0v2h12v-2a2 2 0 0 1 4 0v4H2v-4Zm4 4v2m12-2v2',
+  Bed: 'M3 18v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5M3 15h18M5 11V8a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v3M3 18v2m18-2v2',
+  Dining: 'M3 10h18M6 10v9m12-9v9M4 7h16v3H4z',
+  Table: 'M3 8h18M5 8v11m14-11v11M3 12h18',
+  Chair: 'M6 4h12v7H6zM5 11h14v3H5zM7 14v6m10-6v6',
+  Storage: 'M4 4h16v16H4zM4 10h16M4 15h16M10 7h4m-4 5.5h4m-4 5h4',
+  Decor: 'M4 5h16v14H4zM4 15l4-4 4 4 4-5 4 5',
+  Lighting: 'M9 18h6m-5 3h4M12 2a6 6 0 0 0-3.5 10.9c.7.5 1.1 1.3 1.2 2.1h4.6c.1-.8.5-1.6 1.2-2.1A6 6 0 0 0 12 2Z'
 };
 
 @Component({
@@ -46,263 +46,158 @@ const CATEGORY_ICONS: Record<FurnitureCategory, string> = {
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="staging-panel" dir="rtl">
+    <div class="fs-panel" [attr.dir]="i18n.dir()">
       <!-- Budgets & Visibility Header -->
-      <div class="budgets-row">
-        <div class="budget-pills">
-          <span
-            class="badge badge-xs"
-            [ngClass]="roomFurnitureCount() >= maxPerRoom ? 'badge-warning' : 'badge-info'"
-            data-testid="room-furniture-budget"
-          >
-            الغرفة: {{ roomFurnitureCount() }} / {{ maxPerRoom }}
+      <div class="fs-top">
+        <div class="fs-pills">
+          <span class="fs-tag tab" [class.is-warn]="roomFurnitureCount() >= maxPerRoom" data-testid="room-furniture-budget">
+            {{ i18n.isRtl() ? 'الغرفة:' : 'Room:' }} {{ roomFurnitureCount() }}/{{ maxPerRoom }}
           </span>
-          <span
-            class="badge badge-xs"
-            [ngClass]="totalFurnitureCount() >= maxPerProperty ? 'badge-warning' : 'badge-secondary'"
-            data-testid="property-furniture-budget"
-          >
-            العقار: {{ totalFurnitureCount() }} / {{ maxPerProperty }}
+          <span class="fs-tag tab" [class.is-warn]="totalFurnitureCount() >= maxPerProperty" data-testid="property-furniture-budget">
+            {{ i18n.isRtl() ? 'العقار:' : 'Total:' }} {{ totalFurnitureCount() }}/{{ maxPerProperty }}
           </span>
         </div>
 
-        <button
-          type="button"
-          class="btn btn-outline btn-xs"
-          data-testid="toggle-furniture-visible-btn"
-          (click)="toggleFurnitureVisible.emit(!furnitureVisible())"
-        >
-          {{ furnitureVisible() ? '👁️ إخفاء الأثاث' : '🚫 إظهار الأثاث' }}
+        <button type="button" class="fs-btn" data-testid="toggle-furniture-visible-btn" (click)="toggleFurnitureVisible.emit(!furnitureVisible())">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            @if (furnitureVisible()) { <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" /> }
+            @else { <path d="M17.94 17.94A10.9 10.9 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A10.5 10.5 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19M1 1l22 22" /> }
+          </svg>
+          <span>{{ furnitureVisible() ? (i18n.isRtl() ? 'إخفاء' : 'Hide') : (i18n.isRtl() ? 'إظهار' : 'Show') }}</span>
         </button>
       </div>
 
       @if (!activeRoomId()) {
-        <div class="empty-state-small">اختر أو أضف غرفة في مشهد الشقة لتنسيق الأثاث داخلها.</div>
+        <div class="fs-empty">{{ i18n.isRtl() ? 'اختر أو أضف غرفة لتنسيق الأثاث داخلها.' : 'Select or add a room to stage furniture inside it.' }}</div>
       } @else {
-        <div class="active-room-banner">
-          الغرفة النشطة: <strong>{{ activeRoomLabel() || activeRoomId() }}</strong>
+        <div class="fs-active">
+          <span>{{ i18n.isRtl() ? 'الغرفة النشطة:' : 'Active room:' }}</span>
+          <strong dir="auto">{{ activeRoomLabel() || activeRoomId() }}</strong>
         </div>
       }
 
       @if (capWarning()) {
-        <div class="cap-warning" data-testid="furniture-cap-warning">⚠️ {{ capWarning() }}</div>
+        <div class="fs-warn" data-testid="furniture-cap-warning">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" /></svg>
+          <span>{{ capWarning() }}</span>
+        </div>
       }
 
       <!-- Selected Furniture Inspector -->
       @if (selectedItem(); as item) {
-        <section class="inspector-box" data-testid="furniture-inspector">
-          <div class="inspector-head">
-            <strong>خصائص القطعة المحددة</strong>
-            <button
-              type="button"
-              class="btn-delete-xs"
-              data-testid="remove-selected-furniture-btn"
-              (click)="removeFurniture.emit(item.instanceId)"
-              title="حذف قطعة الأثاث"
-            >
-              🗑️ حذف
+        <section class="fs-box" data-testid="furniture-inspector">
+          <div class="fs-head">
+            <strong>{{ i18n.isRtl() ? 'خصائص القطعة المحددة' : 'Selected Piece' }}</strong>
+            <button type="button" class="fs-del" data-testid="remove-selected-furniture-btn" (click)="removeFurniture.emit(item.instanceId)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14" /></svg>
+              <span>{{ i18n.isRtl() ? 'حذف' : 'Remove' }}</span>
             </button>
           </div>
 
-          <div class="num-field">
-            <label>التسمية</label>
-            <input
-              type="text"
-              class="input-control input-sm"
-              [ngModel]="item.label || ''"
-              (ngModelChange)="updateFurnitureLabel.emit({ instanceId: item.instanceId, label: $event })"
-            />
+          <div class="fs-field">
+            <label>{{ i18n.isRtl() ? 'التسمية' : 'Label' }}</label>
+            <input type="text" dir="auto" class="fs-in" [ngModel]="item.label || ''" (ngModelChange)="updateFurnitureLabel.emit({ instanceId: item.instanceId, label: $event })" />
           </div>
 
-          <div class="transform-grid" dir="ltr">
-            <div class="num-field">
-              <label>X (m)</label>
-              <input
-                type="number"
-                step="0.05"
-                class="input-control input-sm ltr"
-                [ngModel]="item.transform.position[0]"
-                (ngModelChange)="onPositionAxisChange(item, 0, $event)"
-              />
+          <div class="fs-grid-2" dir="ltr">
+            <div class="fs-field"><label>X (m)</label><input type="number" step="0.05" class="fs-in mono" [ngModel]="item.transform.position[0]" (ngModelChange)="onPositionAxisChange(item, 0, $event)" /></div>
+            <div class="fs-field"><label>Y (m)</label><input type="number" step="0.05" class="fs-in mono" [disabled]="isSelectedFloorLocked()" [ngModel]="item.transform.position[1]" (ngModelChange)="onPositionAxisChange(item, 1, $event)" /></div>
+            <div class="fs-field"><label>Z (m)</label><input type="number" step="0.05" class="fs-in mono" [ngModel]="item.transform.position[2]" (ngModelChange)="onPositionAxisChange(item, 2, $event)" /></div>
+            <div class="fs-field"><label>Scale [0.1–5.0]</label><input type="number" step="0.05" min="0.1" max="5.0" data-testid="furniture-scale-input" class="fs-in mono" [ngModel]="item.transform.scale" (ngModelChange)="onScaleChange(item, $event)" /></div>
+          </div>
+
+          <div class="fs-yaw">
+            <div class="fs-head">
+              <span class="muted">{{ i18n.isRtl() ? 'الدوران (Yaw 0–360°)' : 'Rotation (Yaw 0–360°)' }}</span>
+              <span class="yaw-val ltr mono tab">{{ normalizeYaw(item.transform.rotationEulerDeg[1]) }}°</span>
             </div>
-            <div class="num-field">
-              <label>Y (m)</label>
-              <input
-                type="number"
-                step="0.05"
-                class="input-control input-sm ltr"
-                [disabled]="isSelectedFloorLocked()"
-                [ngModel]="item.transform.position[1]"
-                (ngModelChange)="onPositionAxisChange(item, 1, $event)"
-              />
-            </div>
-            <div class="num-field">
-              <label>Z (m)</label>
-              <input
-                type="number"
-                step="0.05"
-                class="input-control input-sm ltr"
-                [ngModel]="item.transform.position[2]"
-                (ngModelChange)="onPositionAxisChange(item, 2, $event)"
-              />
-            </div>
-            <div class="num-field">
-              <label>Scale [0.1..5.0]</label>
-              <input
-                type="number"
-                step="0.05"
-                min="0.1"
-                max="5.0"
-                data-testid="furniture-scale-input"
-                class="input-control input-sm ltr"
-                [ngModel]="item.transform.scale"
-                (ngModelChange)="onScaleChange(item, $event)"
-              />
+            <div class="yaw-row">
+              <input type="range" min="0" max="360" step="1" class="fs-range" [ngModel]="normalizeYaw(item.transform.rotationEulerDeg[1])" (ngModelChange)="onYawChange(item, $event)" />
+              <button type="button" class="fs-btn" data-testid="furniture-snap-90-btn" (click)="onSnapYaw90(item)">+90°</button>
             </div>
           </div>
 
-          <!-- Yaw 0..360 +90 Snap -->
-          <div class="yaw-row">
-            <div class="yaw-header">
-              <label>الدوران (Yaw 0..360°)</label>
-              <span class="yaw-val ltr">{{ normalizeYaw(item.transform.rotationEulerDeg[1]) }}°</span>
-            </div>
-            <div class="yaw-controls">
-              <input
-                type="range"
-                min="0"
-                max="360"
-                step="1"
-                class="range-input flex-1"
-                [ngModel]="normalizeYaw(item.transform.rotationEulerDeg[1])"
-                (ngModelChange)="onYawChange(item, $event)"
-              />
-              <button
-                type="button"
-                class="btn btn-outline btn-xs"
-                data-testid="furniture-snap-90-btn"
-                (click)="onSnapYaw90(item)"
-              >
-                +90°
-              </button>
-            </div>
-          </div>
-
-          <!-- Y-Lock & Snap to Floor -->
-          <div class="floor-controls">
-            <label class="lock-check">
-              <input
-                type="checkbox"
-                data-testid="furniture-ylock-toggle"
-                [ngModel]="isSelectedFloorLocked()"
-                (ngModelChange)="toggleFloorLock.emit({ instanceId: item.instanceId, floorLocked: $event })"
-              />
+          <div class="fs-top">
+            <label class="fs-lock">
+              <input type="checkbox" data-testid="furniture-ylock-toggle" [ngModel]="isSelectedFloorLocked()" (ngModelChange)="toggleFloorLock.emit({ instanceId: item.instanceId, floorLocked: $event })" />
               <span>{{ i18n.t('studio.furniture.yLock') }}</span>
             </label>
-
-            <button
-              type="button"
-              class="btn btn-primary btn-xs"
-              data-testid="snap-furniture-floor-btn"
-              (click)="snapToFloor.emit(item.instanceId)"
-            >
-              📐 {{ i18n.t('studio.furniture.snapToFloor') }}
+            <button type="button" class="fs-btn is-pri" data-testid="snap-furniture-floor-btn" (click)="snapToFloor.emit(item.instanceId)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18M12 4v11m-4-4 4 4 4-4" /></svg>
+              <span>{{ i18n.t('studio.furniture.snapToFloor') }}</span>
             </button>
           </div>
         </section>
       }
 
       <!-- Room Staged List -->
-      <section class="staged-list-sec">
-        <div class="sec-head">
-          <strong>الأثاث في هذه الغرفة ({{ roomItems().length }})</strong>
+      <section class="fs-box">
+        <div class="fs-head">
+          <strong>{{ i18n.isRtl() ? 'الأثاث في هذه الغرفة' : 'Staged in Room' }} ({{ roomItems().length }})</strong>
         </div>
-        <div class="staged-list">
+        <div class="fs-list">
           @for (item of roomItems(); track item.instanceId) {
-            <div
-              class="staged-row"
-              [class.active]="selectedInstanceId() === item.instanceId"
-              (click)="selectFurniture.emit({ instanceId: item.instanceId, focus: true })"
-            >
-              <span class="staged-name">{{ item.label || 'قطعة أثاث' }}</span>
-              <button
-                type="button"
-                class="btn-delete-xs"
-                (click)="$event.stopPropagation(); removeFurniture.emit(item.instanceId)"
-              >
-                🗑️
+            <div class="fs-row" [class.active]="selectedInstanceId() === item.instanceId" (click)="selectFurniture.emit({ instanceId: item.instanceId, focus: true })">
+              <span class="fs-name" dir="auto">{{ item.label || (i18n.isRtl() ? 'قطعة أثاث' : 'Furniture Piece') }}</span>
+              <button type="button" class="fs-del" (click)="$event.stopPropagation(); removeFurniture.emit(item.instanceId)" [attr.aria-label]="i18n.isRtl() ? 'حذف' : 'Remove'">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14" /></svg>
               </button>
             </div>
           } @empty {
-            <div class="empty-state-small">لم يتم وضع أثاث في هذه الغرفة بعد</div>
+            <div class="fs-empty">{{ i18n.isRtl() ? 'لم يتم وضع أثاث في هذه الغرفة بعد.' : 'No furniture placed in this room yet.' }}</div>
           }
         </div>
       </section>
 
       <!-- Catalog Picker -->
-      <section class="catalog-sec">
-        <div class="sec-head">
-          <strong>كتالوج الأثاث</strong>
-          <select
-            [ngModel]="selectedScope()"
-            (ngModelChange)="onScopeChange($event)"
-            class="input-control input-xs scope-select"
-          >
-            <option value="all">{{ i18n.t('furniture.scope.all') }}</option>
-            <option value="tenant">{{ i18n.t('furniture.scope.tenant') }}</option>
-            <option value="shared">{{ i18n.t('furniture.scope.shared') }}</option>
-          </select>
+      <section class="fs-box">
+        <div class="fs-head">
+          <strong>{{ i18n.isRtl() ? 'كتالوج الأثاث' : 'Catalog' }}</strong>
+          <div class="fs-cat-meta">
+            <span class="muted xs tab">{{ i18n.isRtl() ? 'تحديث 15د' : '15m refresh' }}</span>
+            <select [ngModel]="selectedScope()" (ngModelChange)="onScopeChange($event)" class="fs-in fs-sel">
+              <option value="all">{{ i18n.t('furniture.scope.all') }}</option>
+              <option value="tenant">{{ i18n.t('furniture.scope.tenant') }}</option>
+              <option value="shared">{{ i18n.t('furniture.scope.shared') }}</option>
+            </select>
+          </div>
         </div>
 
-        <div class="chips-scroll">
-          <button
-            type="button"
-            class="mini-chip"
-            [class.active]="selectedCategory() === ''"
-            (click)="onCategorySelect('')"
-          >
-            {{ i18n.t('furniture.allCategories') }}
-          </button>
+        <div class="fs-chips">
+          <button type="button" class="fs-chip" [class.active]="selectedCategory() === ''" (click)="onCategorySelect('')">{{ i18n.t('furniture.allCategories') }}</button>
           @for (cat of categories; track cat) {
-            <button
-              type="button"
-              class="mini-chip"
-              [class.active]="selectedCategory() === cat"
-              (click)="onCategorySelect(cat)"
-            >
-              {{ getCategoryIcon(cat) }} {{ i18n.t('furniture.categories.' + cat) }}
+            <button type="button" class="fs-chip" [class.active]="selectedCategory() === cat" (click)="onCategorySelect(cat)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="getCategoryPath(cat)" /></svg>
+              <span>{{ i18n.t('furniture.categories.' + cat) }}</span>
             </button>
           }
         </div>
 
         @if (catalogError()) {
-          <div class="cap-warning">⚠️ {{ catalogError() }}</div>
+          <div class="fs-warn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" /></svg>
+            <span>{{ catalogError() }}</span>
+          </div>
         }
 
         @if (catalogLoading()) {
-          <div class="empty-state-small">{{ i18n.t('common.loading') }}</div>
+          <div class="fs-empty">{{ i18n.t('common.loading') }}</div>
         } @else {
-          <div class="catalog-mini-grid">
+          <div class="fs-cat-grid">
             @for (asset of catalogAssets(); track asset.id) {
-              <button
-                type="button"
-                class="catalog-item-btn"
-                [disabled]="busy() || !canAddToActiveRoom()"
-                (click)="onCatalogItemClick(asset)"
-                [title]="asset.name"
-              >
-                @if (asset.signedThumbnailUrl) {
-                  <img [src]="asset.signedThumbnailUrl" [alt]="asset.name" class="mini-thumb" loading="lazy" />
-                } @else {
-                  <span class="mini-icon">{{ getCategoryIcon(asset.category) }}</span>
-                }
-                <span class="mini-name">{{ asset.name }}</span>
-                <span class="mini-dims ltr" dir="ltr">
-                  {{ asset.defaultWidthMeters | number:'1.1-1' }}×{{ asset.defaultDepthMeters | number:'1.1-1' }}m
-                </span>
+              <button type="button" class="catalog-item-btn" [disabled]="busy() || !canAddToActiveRoom()" (click)="onCatalogItemClick(asset)" [title]="asset.name">
+                <div class="fs-thumb">
+                  @if (asset.signedThumbnailUrl) {
+                    <img [src]="asset.signedThumbnailUrl" [alt]="asset.name" loading="lazy" />
+                  } @else {
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="getCategoryPath(asset.category)" /></svg>
+                  }
+                </div>
+                <span class="mini-name" dir="auto">{{ asset.name }}</span>
+                <span class="mini-dims ltr mono tab">{{ asset.defaultWidthMeters | number:'1.1-1' }}×{{ asset.defaultDepthMeters | number:'1.1-1' }}m</span>
               </button>
             } @empty {
-              <div class="empty-state-small">لا توجد عناصر أثاث متاحة</div>
+              <div class="fs-empty">{{ i18n.isRtl() ? 'لا توجد عناصر أثاث متاحة.' : 'No furniture items available.' }}</div>
             }
           </div>
         }
@@ -310,44 +205,37 @@ const CATEGORY_ICONS: Record<FurnitureCategory, string> = {
     </div>
   `,
   styles: [`
-    .staging-panel { display: flex; flex-direction: column; gap: 0.65rem; }
-    .budgets-row { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
-    .budget-pills { display: flex; gap: 0.35rem; align-items: center; }
-    .active-room-banner { font-size: 0.74rem; color: var(--text-muted); background: #0f172a; padding: 0.35rem 0.5rem; border-radius: 0.35rem; border: 1px solid var(--border-color); }
-    .cap-warning { font-size: 0.72rem; color: #fbbf24; background: rgba(245,158,11,0.14); border: 1px solid rgba(245,158,11,0.45); border-radius: 0.35rem; padding: 0.35rem 0.5rem; }
-    .inspector-box, .staged-list-sec, .catalog-sec { display: flex; flex-direction: column; gap: 0.45rem; background: #0f172a; border: 1px solid var(--border-color); border-radius: 0.4rem; padding: 0.5rem; }
-    .inspector-head, .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; font-size: 0.74rem; color: #e2e8f0; }
-    .transform-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.35rem; }
-    .num-field { display: flex; flex-direction: column; gap: 0.15rem; label { font-size: 0.65rem; color: var(--text-muted); } }
-    .input-sm { padding: 0.28rem 0.45rem; font-size: 0.75rem; }
-    .input-xs { padding: 0.2rem 0.4rem; font-size: 0.72rem; }
-    .yaw-row { display: flex; flex-direction: column; gap: 0.25rem; }
-    .yaw-header { display: flex; justify-content: space-between; font-size: 0.67rem; color: var(--text-muted); .yaw-val { font-family: monospace; color: #38bdf8; } }
-    .yaw-controls { display: flex; align-items: center; gap: 0.4rem; }
-    .range-input { accent-color: var(--primary); cursor: pointer; }
-    .flex-1 { flex: 1; }
-    .floor-controls { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
-    .lock-check { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.72rem; color: var(--text-main); cursor: pointer; input { accent-color: var(--primary); } }
-    .staged-list { display: flex; flex-direction: column; gap: 0.25rem; max-height: 130px; overflow-y: auto; }
-    .staged-row { display: flex; justify-content: space-between; align-items: center; padding: 0.3rem 0.45rem; border-radius: 0.3rem; border: 1px solid var(--border-color); background: #1e293b; font-size: 0.74rem; cursor: pointer; &.active { border-color: var(--primary); background: rgba(16,185,129,0.12); } }
-    .staged-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .btn-delete-xs { color: #f87171; font-size: 0.72rem; padding: 0.15rem 0.35rem; }
-    .scope-select { width: auto; min-width: 110px; }
-    .chips-scroll { display: flex; gap: 0.3rem; flex-wrap: wrap; }
-    .mini-chip { padding: 0.2rem 0.5rem; border-radius: 9999px; border: 1px solid var(--border-color); background: #1e293b; color: var(--text-muted); font-size: 0.68rem; font-weight: 600; &.active { background: var(--primary); color: var(--brand-primary-contrast, #0f172a); border-color: var(--primary); font-weight: 700; } }
-    .catalog-mini-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.4rem; max-height: 260px; overflow-y: auto; }
-    .catalog-item-btn {
-      display: flex; flex-direction: column; align-items: center; gap: 0.25rem; padding: 0.45rem;
-      border-radius: 0.4rem; border: 1px solid var(--border-color); background: #1e293b; color: var(--text-main); text-align: center;
-      &:hover:not(:disabled) { border-color: var(--primary); }
-      &:disabled { opacity: 0.45; cursor: not-allowed; }
-    }
-    .mini-thumb { width: 100%; height: 54px; object-fit: cover; border-radius: 0.25rem; }
-    .mini-icon { font-size: 1.5rem; height: 54px; display: flex; align-items: center; }
-    .mini-name { font-size: 0.72rem; font-weight: 600; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .mini-dims { font-size: 0.63rem; color: #38bdf8; font-family: monospace; }
-    .empty-state-small { font-size: 0.68rem; color: var(--text-muted); font-style: italic; }
-    .ltr { direction: ltr; text-align: left; }
+    :host { display:block; }
+    .fs-panel { display:flex; flex-direction:column; gap:.65rem; }
+    .fs-top,.fs-head,.fs-cat-meta { display:flex; justify-content:space-between; align-items:center; gap:.4rem; flex-wrap:wrap; }
+    .fs-pills { display:flex; gap:.32rem; align-items:center; }
+    .fs-tag { font-size:.69rem; padding:.18rem .52rem; border-radius:999px; background:#141312; border:1px solid #ffffff1f; color:#d8d1c5; &.is-warn { color:#fcd34d; border-color:#f2a33a61; background:#f2a33a1a; } }
+    .fs-active { display:flex; align-items:center; gap:.35rem; font-size:.73rem; color:#a49d92; background:#141312; border:1px solid #ffffff14; border-radius:7px; padding:.38rem .58rem; strong { color:#eeeae3; font-weight:500; } }
+    .fs-warn { display:flex; align-items:center; gap:.35rem; font-size:.71rem; color:#fcd34d; background:#f2a33a17; border:1px solid #f2a33a52; border-radius:7px; padding:.38rem .55rem; svg { width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:1.7; flex-shrink:0; } }
+    .fs-box { display:flex; flex-direction:column; gap:.48rem; background:#141312; border:1px solid #ffffff14; border-radius:8px; padding:.58rem; strong { font-size:.74rem; font-weight:500; color:#eeeae3; } }
+    .fs-grid-2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.35rem; }
+    .fs-field { display:flex; flex-direction:column; gap:.15rem; label { font-size:.63rem; color:#a49d92; } }
+    .fs-in { width:100%; height:30px; padding:0 .45rem; border-radius:6px; border:1px solid #ffffff1f; background:#1c1b19; color:#eeeae3; font:inherit; font-size:.73rem; outline:none; transition:.4s ease; &:focus { border-color:#f2a33a; } &:disabled { opacity:.45; } option { background:#1c1b19; color:#eeeae3; } }
+    .fs-in.mono { font-family:'JetBrains Mono',monospace; font-variant-numeric:tabular-nums; text-align:left; }
+    .fs-sel { appearance:none; width:auto; min-width:108px; height:28px; padding-inline-end:1.65rem; background:#1c1b19 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a49d92' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right .48rem center / 11px; }
+    :host-context([dir='rtl']) .fs-sel { background-position:left .48rem center; }
+    .fs-btn { display:inline-flex; align-items:center; justify-content:center; gap:.3rem; height:28px; padding:0 .62rem; border-radius:999px; border:1px solid #ffffff1f; background:#eeeae30f; color:#eeeae3; font-size:.7rem; font-weight:500; white-space:nowrap; cursor:pointer; transition:.4s ease,transform .45s var(--ease-tactile); svg { width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; } &:hover:not(:disabled) { background:#eeeae324; border-color:#eeeae347; transform:translateY(-1px); } &.is-pri { background:var(--ref-brand-primary); border-color:var(--ref-brand-primary); color:var(--ref-brand-contrast); } }
+    .fs-del { display:inline-flex; align-items:center; gap:.22rem; color:#fca5a5; font-size:.7rem; padding:.15rem .35rem; border-radius:6px; cursor:pointer; svg { width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; } &:hover { background:#ef444424; } }
+    .fs-yaw { display:flex; flex-direction:column; gap:.2rem; } .yaw-row { display:flex; align-items:center; gap:.4rem; } .yaw-val { font-size:.7rem; color:#7dd3fc; }
+    .fs-range { flex:1; accent-color:var(--ref-brand-primary); cursor:pointer; }
+    .fs-lock { display:inline-flex; align-items:center; gap:.32rem; font-size:.7rem; color:#d8d1c5; cursor:pointer; input { accent-color:var(--ref-brand-primary); } }
+    .fs-list { display:flex; flex-direction:column; gap:.25rem; max-height:130px; overflow-y:auto; }
+    .fs-row { display:flex; justify-content:space-between; align-items:center; gap:.35rem; padding:.32rem .5rem; border-radius:6px; border:1px solid #ffffff14; background:#1c1b19; font-size:.73rem; cursor:pointer; transition:.4s ease; &:hover { background:#24221f; } &.active { border-color:var(--ref-brand-primary); background:#10b9811a; } }
+    .fs-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .fs-chips { display:flex; gap:.28rem; flex-wrap:wrap; }
+    .fs-chip { display:inline-flex; align-items:center; gap:.26rem; padding:.22rem .52rem; border-radius:999px; border:1px solid #ffffff14; background:#1c1b19; color:#a49d92; font-size:.67rem; font-weight:500; cursor:pointer; transition:.4s ease; svg { width:11px; height:11px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; } &:hover { color:#eeeae3; border-color:#eeeae338; } &.active { background:var(--ref-brand-primary); border-color:var(--ref-brand-primary); color:var(--ref-brand-contrast); } }
+    .fs-cat-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; max-height:260px; overflow-y:auto; }
+    .catalog-item-btn { display:flex; flex-direction:column; align-items:center; gap:.26rem; padding:.42rem; border-radius:8px; border:1px solid #ffffff14; background:#1c1b19; color:#eeeae3; text-align:center; cursor:pointer; transition:.4s ease,transform .45s var(--ease-tactile); &:hover:not(:disabled) { background:#24221f; border-color:var(--ref-brand-primary); transform:translateY(-2px); } &:disabled { opacity:.42; cursor:not-allowed; } }
+    .fs-thumb { width:100%; height:56px; border-radius:6px; overflow:hidden; display:flex; align-items:center; justify-content:center; border:1px solid #ffffff14; background:repeating-conic-gradient(#252320 0 25%,#141312 0 50%) 0 0/12px 12px; img { width:100%; height:100%; object-fit:cover; } svg { width:26px; height:26px; fill:none; stroke:#a49d92; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; } }
+    .mini-name { font-size:.71rem; font-weight:500; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .mini-dims { font-size:.63rem; color:#7dd3fc; }
+    .muted { color:#a49d92; } .xs { font-size:.64rem; } .tab { font-variant-numeric:tabular-nums; } .mono { font-family:'JetBrains Mono',monospace; } .ltr { direction:ltr; text-align:left; }
+    .fs-empty { font-size:.69rem; color:#a49d92; padding:.25rem 0; }
   `]
 })
 export class FurnitureStagingPanelComponent implements OnInit {
@@ -400,27 +288,20 @@ export class FurnitureStagingPanelComponent implements OnInit {
   readonly isSelectedFloorLocked = computed(() => {
     const id = this.selectedInstanceId();
     if (!id) return true;
-    const val = this.floorLockedMap()[id];
-    return val !== false;
+    return this.floorLockedMap()[id] !== false;
   });
 
   readonly capWarning = computed<string | null>(() => {
-    if (this.totalFurnitureCount() >= MAX_FURNITURE_PER_PROPERTY) {
-      return this.i18n.t('studio.furniture.propertyLimit');
-    }
-    if (this.activeRoomId() && this.roomFurnitureCount() >= MAX_FURNITURE_PER_ROOM) {
-      return this.i18n.t('studio.furniture.roomLimit');
-    }
+    if (this.totalFurnitureCount() >= MAX_FURNITURE_PER_PROPERTY) return this.i18n.t('studio.furniture.propertyLimit');
+    if (this.activeRoomId() && this.roomFurnitureCount() >= MAX_FURNITURE_PER_ROOM) return this.i18n.t('studio.furniture.roomLimit');
     return null;
   });
 
-  readonly canAddToActiveRoom = computed<boolean>(() => {
-    return (
-      Boolean(this.activeRoomId()) &&
-      this.roomFurnitureCount() < MAX_FURNITURE_PER_ROOM &&
-      this.totalFurnitureCount() < MAX_FURNITURE_PER_PROPERTY
-    );
-  });
+  readonly canAddToActiveRoom = computed<boolean>(() =>
+    Boolean(this.activeRoomId()) &&
+    this.roomFurnitureCount() < MAX_FURNITURE_PER_ROOM &&
+    this.totalFurnitureCount() < MAX_FURNITURE_PER_PROPERTY
+  );
 
   ngOnInit(): void {
     void this.loadCatalog();
@@ -441,7 +322,7 @@ export class FurnitureStagingPanelComponent implements OnInit {
       this.catalogAssets.set(res.items || []);
       this.lastFetchedAtMs.set(Date.now());
     } catch (err) {
-      this.catalogError.set(extractApiErrorMessage(err, 'تعذر تحميل كتالوج الأثاث'));
+      this.catalogError.set(extractApiErrorMessage(err, this.i18n.isRtl() ? 'تعذر تحميل كتالوج الأثاث' : 'Failed to load catalog'));
     } finally {
       this.catalogLoading.set(false);
     }
@@ -459,13 +340,11 @@ export class FurnitureStagingPanelComponent implements OnInit {
 
   async onCatalogItemClick(asset: FurnitureAssetDto): Promise<void> {
     if (!this.canAddToActiveRoom()) return;
-
     let targetAsset = asset;
     if (Date.now() - this.lastFetchedAtMs() >= CATALOG_URL_REFRESH_MS) {
       await this.loadCatalog();
       targetAsset = this.catalogAssets().find((a) => a.id === asset.id) ?? asset;
     }
-
     this.spawnFurniture.emit(targetAsset);
   }
 
@@ -474,10 +353,7 @@ export class FurnitureStagingPanelComponent implements OnInit {
     if (!Number.isFinite(num)) return;
     const pos: [number, number, number] = [...item.transform.position];
     pos[axis] = Number(num.toFixed(3));
-    this.updateFurnitureTransform.emit({
-      instanceId: item.instanceId,
-      transform: { ...item.transform, position: pos }
-    });
+    this.updateFurnitureTransform.emit({ instanceId: item.instanceId, transform: { ...item.transform, position: pos } });
   }
 
   onYawChange(item: StagedFurnitureItemDto, rawValue: number | string): void {
@@ -485,33 +361,25 @@ export class FurnitureStagingPanelComponent implements OnInit {
     if (!Number.isFinite(num)) return;
     const rot: [number, number, number] = [...item.transform.rotationEulerDeg];
     rot[1] = normalizeYawDeg(num);
-    this.updateFurnitureTransform.emit({
-      instanceId: item.instanceId,
-      transform: { ...item.transform, rotationEulerDeg: rot }
-    });
+    this.updateFurnitureTransform.emit({ instanceId: item.instanceId, transform: { ...item.transform, rotationEulerDeg: rot } });
   }
 
   onSnapYaw90(item: StagedFurnitureItemDto): void {
     const current = normalizeYawDeg(item.transform.rotationEulerDeg[1] ?? 0);
-    const snapped = normalizeYawDeg(Math.floor(current / 90) * 90 + 90);
-    this.onYawChange(item, snapped);
+    this.onYawChange(item, normalizeYawDeg(Math.floor(current / 90) * 90 + 90));
   }
 
   onScaleChange(item: StagedFurnitureItemDto, rawValue: number | string): void {
     const num = Number(rawValue);
     if (!Number.isFinite(num)) return;
-    const clamped = clampFurnitureScale(num);
-    this.updateFurnitureTransform.emit({
-      instanceId: item.instanceId,
-      transform: { ...item.transform, scale: clamped }
-    });
+    this.updateFurnitureTransform.emit({ instanceId: item.instanceId, transform: { ...item.transform, scale: clampFurnitureScale(num) } });
   }
 
   normalizeYaw(yaw: number): number {
     return normalizeYawDeg(yaw);
   }
 
-  getCategoryIcon(cat: string): string {
-    return CATEGORY_ICONS[cat as FurnitureCategory] || '🛋️';
+  getCategoryPath(cat: string): string {
+    return CATEGORY_SVG_PATHS[cat as FurnitureCategory] || CATEGORY_SVG_PATHS.Sofa;
   }
 }

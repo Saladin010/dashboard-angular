@@ -246,4 +246,47 @@ describe('PropertiesCrmComponent (W2.6 Discovery & Verification)', () => {
       `${API_CONFIG.publicShareBaseUrl}/v/share-tok-xyz`
     );
   });
+
+  it('tracks active filters, resets cleanly to page 1, and renders zero emojis', () => {
+    expect(component.hasActiveFilters()).toBeFalse();
+    expect(fixture.nativeElement.textContent).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
+
+    component.selectedStatus = 'Reserved';
+    component.onFilterChange();
+    expect(component.hasActiveFilters()).toBeTrue();
+    const filteredReq = httpTesting.expectOne(
+      `${API_CONFIG.baseUrl}${API_CONFIG.endpoints.properties.list}?status=Reserved&page=1&pageSize=10`
+    );
+    filteredReq.flush({ items: [], page: 1, pageSize: 10, totalPages: 1, totalCount: 0, hasPreviousPage: false, hasNextPage: false });
+
+    component.resetFilters();
+    expect(component.hasActiveFilters()).toBeFalse();
+    const resetReq = httpTesting.expectOne(
+      `${API_CONFIG.baseUrl}${API_CONFIG.endpoints.properties.list}?page=1&pageSize=10`
+    );
+    resetReq.flush({ items: [mockProp], page: 1, pageSize: 10, totalPages: 1, totalCount: 1, hasPreviousPage: false, hasNextPage: false });
+  });
+
+  it('closes Share Modal, Form Modal, and Detail Drawer in priority order on Escape', () => {
+    component.openDetailDrawer(mockProp);
+    httpTesting.expectOne(`${API_CONFIG.baseUrl}${API_CONFIG.endpoints.properties.get(propId)}`).flush(mockInternalProp);
+    httpTesting.expectOne(`${API_CONFIG.baseUrl}${API_CONFIG.endpoints.properties.scans(propId)}?limit=20`).flush([]);
+
+    component.openCreateModal();
+    component.activeShareModal.set({
+      id: 'sl-esc', propertyId: propId, token: 'tok-esc', isActive: true,
+      expiresAt: null, viewCount: 2, createdBy: 'agent-1', createdAt: '2026-12-24T00:00:00Z'
+    });
+
+    component.onEscapeKey();
+    expect(component.activeShareModal()).toBeNull();
+    expect(component.showFormModal()).toBeTrue();
+
+    component.onEscapeKey();
+    expect(component.showFormModal()).toBeFalse();
+    expect(component.selectedProperty()).not.toBeNull();
+
+    component.onEscapeKey();
+    expect(component.selectedProperty()).toBeNull();
+  });
 });

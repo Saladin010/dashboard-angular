@@ -58,6 +58,7 @@ import {
   MAX_FURNITURE_PER_ROOM,
   clampFurnitureScale
 } from './furniture-staging-panel.component';
+import { RevealOnScrollDirective, TextLineRevealDirective } from '../../shared/motion';
 
 export type StudioMode = 'assembly' | 'legacy' | 'picker';
 export type GizmoMode = 'translate' | 'rotate' | 'scale' | 'none';
@@ -189,7 +190,9 @@ function generateInstanceId(): string {
     RouterModule,
     RoomMetricInspectorComponent,
     RoomDockPanelComponent,
-    FurnitureStagingPanelComponent
+    FurnitureStagingPanelComponent,
+    RevealOnScrollDirective,
+    TextLineRevealDirective
   ],
   templateUrl: './studio-wrapper.component.html',
   styleUrls: ['./studio-wrapper.component.scss']
@@ -493,6 +496,15 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
     const currentId = this.activeRoomId();
     return (this.scanPreview()?.rooms || []).filter((r) => r.roomId !== currentId);
   });
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.pendingDoorwayPrompt()) {
+      this.cancelDoorwayPrompt();
+    } else if (this.isPlacingHotspot()) {
+      this.cancelHotspotPlacement();
+    }
+  }
 
   @HostListener('window:beforeunload', ['$event'])
   onBeforeUnload(event: BeforeUnloadEvent): void {

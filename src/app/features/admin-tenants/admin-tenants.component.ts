@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TenantsService } from '../../core/services/tenants.service';
@@ -9,294 +9,317 @@ import {
   CreateTenantRequest,
   TenantSummaryDto
 } from '../../core/models/tenant.model';
+import { RevealOnScrollDirective, TextLineRevealDirective } from '../../shared/motion';
 
 const SLUG_REGEX = /^[a-z0-9-]{3,80}$/;
 
 @Component({
   selector: 'app-admin-tenants',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RevealOnScrollDirective, TextLineRevealDirective],
+  host: { '(document:keydown.escape)': 'onEscapeKey()' },
   template: `
-    <div class="tenants-page" [dir]="i18n.dir()">
-      <div class="page-header">
-        <div>
-          <div class="title-row">
-            <h1>{{ i18n.t('tenants.title') }}</h1>
-            <span class="superadmin-badge">SuperAdminOnly</span>
+    <div class="tn-page stk" [attr.dir]="i18n.dir()">
+      <!-- Editorial Header -->
+      <header class="tn-hero">
+        <div class="stk tight min-0">
+          <div class="tn-eyebrow type-eyebrow fx" appRevealOnScroll [revealStaggerIndex]="0">
+            <span class="dot is-super" aria-hidden="true"></span>
+            <span>{{ i18n.isRtl() ? 'إدارة المنصة' : 'PLATFORM CONTROL' }}</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span class="ltr">MULTI-TENANT SAAS</span>
           </div>
-          <p class="subtitle">إنشاء حسابات المكاتب العقارية، تفعيل/إيقاف الاشتراكات، وإدارة مدراء المكاتب</p>
+
+          <div class="fx title-row">
+            <h1 class="tn-title type-h2" appTextLineReveal [revealStaggerIndex]="1">
+              <span class="re-text-reveal__line">{{ i18n.t('tenants.title') }}</span>
+            </h1>
+            <span class="tag tab is-count">{{ totalCount() }}</span>
+            <span class="tag is-super">SuperAdmin</span>
+          </div>
+
+          <p class="muted tn-sub">
+            {{ i18n.isRtl()
+              ? 'إنشاء حسابات المكاتب العقارية وتفعيل أو إيقاف الاشتراكات وإضافة مدراء المكاتب.'
+              : 'Provision real-estate office tenants, manage active subscriptions, and assign office administrators.' }}
+          </p>
         </div>
 
-        <button type="button" class="btn btn-primary touch-btn" data-testid="open-create-tenant-btn" (click)="openCreateTenantModal()">
-          + {{ i18n.t('tenants.createTenant') }}
+        <button type="button" class="tn-cta bt" data-testid="open-create-tenant-btn" (click)="openCreateTenantModal()">
+          <span class="cta-dot" aria-hidden="true"></span>
+          <span>+ {{ i18n.t('tenants.createTenant') }}</span>
+          <svg class="ico-sm ref-dir-flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
         </button>
-      </div>
+      </header>
 
-      <!-- KPIs -->
-      <div class="kpis-grid">
-        <div class="kpi-card card">
-          <span class="kpi-label">إجمالي المكاتب</span>
-          <strong class="kpi-value">{{ totalCount() }}</strong>
+      <!-- KPI Bento Strip -->
+      <section class="kpis-grid" appRevealOnScroll [revealStaggerIndex]="1">
+        <div class="tn-card kpi">
+          <span class="kpi-lbl">{{ i18n.isRtl() ? 'إجمالي المكاتب' : 'TOTAL TENANTS' }}</span>
+          <strong class="kpi-val tab">{{ totalCount() }}</strong>
         </div>
-        <div class="kpi-card card">
-          <span class="kpi-label">المكاتب النشطة (الصفحة الحالية)</span>
-          <strong class="kpi-value text-success">{{ activeOnPageCount() }}</strong>
+        <div class="tn-card kpi">
+          <span class="kpi-lbl">{{ i18n.isRtl() ? 'المكاتب النشطة (الصفحة الحالية)' : 'ACTIVE (THIS PAGE)' }}</span>
+          <strong class="kpi-val tab txt-ok">{{ activeOnPageCount() }}</strong>
         </div>
-        <div class="kpi-card card">
-          <span class="kpi-label">المكاتب الموقوفة (الصفحة الحالية)</span>
-          <strong class="kpi-value text-danger">{{ suspendedOnPageCount() }}</strong>
+        <div class="tn-card kpi">
+          <span class="kpi-lbl">{{ i18n.isRtl() ? 'المكاتب الموقوفة (الصفحة الحالية)' : 'SUSPENDED (THIS PAGE)' }}</span>
+          <strong class="kpi-val tab txt-bad">{{ suspendedOnPageCount() }}</strong>
         </div>
-      </div>
+      </section>
 
       <!-- Filter Toolbar -->
-      <div class="toolbar card">
-        <select [(ngModel)]="selectedActiveFilter" (ngModelChange)="onFilterChange()" class="input-control filter-ctrl">
-          <option value="">جميع المكاتب</option>
-          <option value="true">النشطة فقط</option>
-          <option value="false">الموقوفة فقط</option>
+      <section class="tn-card toolbar fx">
+        <select [(ngModel)]="selectedActiveFilter" (ngModelChange)="onFilterChange()" class="tn-in tn-sel" [attr.aria-label]="i18n.isRtl() ? 'تصفية الحالة' : 'Status filter'">
+          <option value="">{{ i18n.isRtl() ? 'جميع المكاتب' : 'All Tenants' }}</option>
+          <option value="true">{{ i18n.isRtl() ? 'النشطة فقط' : 'Active Only' }}</option>
+          <option value="false">{{ i18n.isRtl() ? 'الموقوفة فقط' : 'Suspended Only' }}</option>
         </select>
 
-        <select [(ngModel)]="pageSize" (ngModelChange)="onFilterChange()" class="input-control filter-ctrl">
-          <option [ngValue]="10">10 / صفحة</option>
-          <option [ngValue]="20">20 / صفحة</option>
-          <option [ngValue]="50">50 / صفحة</option>
+        <select [(ngModel)]="pageSize" (ngModelChange)="onFilterChange()" class="tn-in tn-sel sz-sel" [attr.aria-label]="i18n.isRtl() ? 'حجم الصفحة' : 'Page size'">
+          <option [ngValue]="10">{{ i18n.isRtl() ? '10 / صفحة' : '10 / page' }}</option>
+          <option [ngValue]="20">{{ i18n.isRtl() ? '20 / صفحة' : '20 / page' }}</option>
+          <option [ngValue]="50">{{ i18n.isRtl() ? '50 / صفحة' : '50 / page' }}</option>
         </select>
-      </div>
 
-      <!-- Desktop Table -->
-      <div class="table-container card desktop-only">
-        <table>
-          <thead>
-            <tr>
-              <th>{{ i18n.t('tenants.officeName') }}</th>
-              <th>{{ i18n.t('tenants.slug') }}</th>
-              <th>المستخدمون</th>
-              <th>العقارات</th>
-              <th>الحالة</th>
-              <th>تاريخ الإنشاء</th>
-              <th>الإجراءات</th>
-            </tr>
-          </thead>
-          <tbody>
-            @if (isLoading()) {
-              <tr>
-                <td colspan="7" class="text-center py-5">
-                  <div class="loader-box">
-                    <div class="spinner"></div>
-                    <span>{{ i18n.t('common.loading') }}</span>
-                  </div>
-                </td>
-              </tr>
-            } @else if (tenants().length === 0) {
-              <tr>
-                <td colspan="7" class="text-center py-5 empty-box">
-                  <p>لا توجد مكاتب مسجلة مطابقة للتصفية</p>
-                </td>
-              </tr>
-            } @else {
-              @for (tenant of tenants(); track tenant.id) {
+        @if (selectedActiveFilter !== '') {
+          <button type="button" class="tn-btn bt sm" (click)="selectedActiveFilter = ''; onFilterChange()">
+            <svg class="ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0 0V3m0 5h5" /></svg>
+            <span>{{ i18n.isRtl() ? 'إعادة ضبط' : 'Reset' }}</span>
+          </button>
+        }
+      </section>
+
+      <!-- Data Container: Desktop Table + Mobile Cards -->
+      <section class="tn-card data-shell">
+        @if (isLoading()) {
+          <div class="skel-list stk" aria-busy="true">
+            <div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div>
+          </div>
+        } @else if (tenants().length === 0) {
+          <div class="empty stk">
+            <span class="ico-frame" aria-hidden="true">
+              <svg class="ico-lg" viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4M9 9h.01M15 9h.01M9 13h.01M15 13h.01" /></svg>
+            </span>
+            <h3>{{ i18n.isRtl() ? 'لا توجد مكاتب مطابقة للتصفية' : 'No matching tenants found' }}</h3>
+            <p class="muted sm">{{ i18n.isRtl() ? 'عدّل التصفية أو أضف مكتباً عقارياً جديداً إلى المنصة.' : 'Adjust your filter or provision a new real-estate office tenant.' }}</p>
+            <button type="button" class="tn-cta bt sm" (click)="openCreateTenantModal()">+ {{ i18n.t('tenants.createTenant') }}</button>
+          </div>
+        } @else {
+          <!-- Desktop Table -->
+          <div class="tn-table-wrap">
+            <table>
+              <thead>
                 <tr>
-                  <td>
-                    <div class="tenant-name">{{ tenant.name }}</div>
-                    <div class="tenant-id ltr">#{{ tenant.id.substring(0, 8) }}</div>
-                  </td>
-                  <td><span class="slug-pill ltr">{{ tenant.slug }}</span></td>
-                  <td>{{ tenant.usersCount }}</td>
-                  <td>{{ tenant.propertiesCount }}</td>
-                  <td>
-                    <span class="badge" [ngClass]="tenant.isActive ? 'badge-success' : 'badge-danger'">
-                      {{ tenant.isActive ? i18n.t('tenants.active') : i18n.t('tenants.suspended') }}
-                    </span>
-                  </td>
-                  <td>{{ tenant.createdAt | date:'mediumDate' }}</td>
-                  <td>
-                    <div class="actions-cell">
-                      <button
-                        type="button"
-                        class="btn btn-outline btn-sm touch-btn"
-                        [disabled]="togglingTenantId() === tenant.id"
-                        (click)="toggleTenantActive(tenant)"
-                      >
-                        {{ tenant.isActive ? '⛔ ' + i18n.t('tenants.suspend') : '✅ ' + i18n.t('tenants.activate') }}
-                      </button>
-                      <button
-                        type="button"
-                        class="btn btn-secondary btn-sm touch-btn"
-                        (click)="openCreateAdminModal(tenant)"
-                      >
-                        + {{ i18n.t('tenants.createAdmin') }}
-                      </button>
-                    </div>
-                  </td>
+                  <th>{{ i18n.t('tenants.officeName') }}</th>
+                  <th>{{ i18n.t('tenants.slug') }}</th>
+                  <th>{{ i18n.isRtl() ? 'المستخدمون' : 'Users' }}</th>
+                  <th>{{ i18n.isRtl() ? 'العقارات' : 'Properties' }}</th>
+                  <th>{{ i18n.isRtl() ? 'الحالة' : 'Status' }}</th>
+                  <th>{{ i18n.isRtl() ? 'تاريخ الإنشاء' : 'Created' }}</th>
+                  <th>{{ i18n.isRtl() ? 'الإجراءات' : 'Actions' }}</th>
                 </tr>
-              }
-            }
-          </tbody>
-        </table>
-      </div>
+              </thead>
+              <tbody>
+                @for (tenant of tenants(); track tenant.id) {
+                  <tr class="tn-row">
+                    <td>
+                      <div class="fx t-cell">
+                        <span class="avatar" [class.is-bad]="!tenant.isActive">{{ getInitials(tenant.name) }}</span>
+                        <div class="stk tight min-0">
+                          <span class="t-name" dir="auto">{{ tenant.name }}</span>
+                          <span class="t-id ltr mono tab">#{{ tenant.id.substring(0, 8) }}</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td><span class="slug-pill ltr mono iso">{{ tenant.slug }}</span></td>
+                    <td><span class="tab count-num">{{ tenant.usersCount }}</span></td>
+                    <td><span class="tab count-num">{{ tenant.propertiesCount }}</span></td>
+                    <td>
+                      <span class="tag" [class.is-ok]="tenant.isActive" [class.is-bad]="!tenant.isActive">
+                        <span class="st-dot" aria-hidden="true"></span>
+                        <span>{{ tenant.isActive ? i18n.t('tenants.active') : i18n.t('tenants.suspended') }}</span>
+                      </span>
+                    </td>
+                    <td><span class="muted sm tab">{{ tenant.createdAt | date:'mediumDate' }}</span></td>
+                    <td>
+                      <div class="fx acts">
+                        <button
+                          type="button"
+                          class="tn-btn bt sm"
+                          data-testid="provision-admin-btn"
+                          (click)="openCreateAdminModal(tenant)"
+                        >
+                          <svg class="ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm10-3v6m-3-3h6" /></svg>
+                          <span>{{ i18n.t('tenants.createAdmin') }}</span>
+                        </button>
+                        <button
+                          type="button"
+                          class="tn-btn bt sm"
+                          data-testid="toggle-tenant-btn"
+                          [class.is-danger]="tenant.isActive"
+                          [class.is-enable]="!tenant.isActive"
+                          [disabled]="togglingTenantId() === tenant.id"
+                          [title]="tenant.isActive
+                            ? (i18n.isRtl() ? 'إيقاف المكتب وإلغاء جلسات الدخول فوراً' : 'Suspend tenant and revoke active sessions')
+                            : (i18n.isRtl() ? 'إعادة تفعيل المكتب' : 'Reactivate tenant')"
+                          (click)="toggleTenantActive(tenant)"
+                        >
+                          <svg class="ico-xs" viewBox="0 0 24 24" aria-hidden="true">
+                            @if (tenant.isActive) { <path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10" /> } @else { <path d="M20 6 9 17l-5-5" /> }
+                          </svg>
+                          <span>{{ tenant.isActive ? i18n.t('tenants.suspend') : i18n.t('tenants.activate') }}</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
 
-      <!-- Mobile Cards -->
-      <div class="mobile-cards">
-        @for (tenant of tenants(); track tenant.id) {
-          <div class="card mobile-tenant-card">
-            <div class="mobile-card-head">
-              <div>
-                <div class="tenant-name">{{ tenant.name }}</div>
-                <div class="slug-pill ltr">{{ tenant.slug }}</div>
-              </div>
-              <span class="badge" [ngClass]="tenant.isActive ? 'badge-success' : 'badge-danger'">
-                {{ tenant.isActive ? i18n.t('tenants.active') : i18n.t('tenants.suspended') }}
-              </span>
-            </div>
-            <div class="mobile-card-stats">
-              <span>المستخدمون: <strong>{{ tenant.usersCount }}</strong></span>
-              <span>العقارات: <strong>{{ tenant.propertiesCount }}</strong></span>
-            </div>
-            <div class="mobile-card-actions">
-              <button
-                type="button"
-                class="btn btn-outline touch-btn flex-1"
-                [disabled]="togglingTenantId() === tenant.id"
-                (click)="toggleTenantActive(tenant)"
-              >
-                {{ tenant.isActive ? '⛔ ' + i18n.t('tenants.suspend') : '✅ ' + i18n.t('tenants.activate') }}
-              </button>
-              <button
-                type="button"
-                class="btn btn-secondary touch-btn flex-1"
-                (click)="openCreateAdminModal(tenant)"
-              >
-                + {{ i18n.t('tenants.createAdmin') }}
-              </button>
-            </div>
+          <!-- Mobile Stacked Cards -->
+          <div class="tn-cards stk">
+            @for (tenant of tenants(); track tenant.id) {
+              <article class="m-card stk">
+                <div class="fx m-head">
+                  <div class="fx t-cell min-0">
+                    <span class="avatar" [class.is-bad]="!tenant.isActive">{{ getInitials(tenant.name) }}</span>
+                    <div class="stk tight min-0">
+                      <strong class="t-name" dir="auto">{{ tenant.name }}</strong>
+                      <span class="slug-pill ltr mono iso">{{ tenant.slug }}</span>
+                    </div>
+                  </div>
+                  <span class="tag" [class.is-ok]="tenant.isActive" [class.is-bad]="!tenant.isActive">
+                    <span class="st-dot" aria-hidden="true"></span>
+                    <span>{{ tenant.isActive ? i18n.t('tenants.active') : i18n.t('tenants.suspended') }}</span>
+                  </span>
+                </div>
+
+                <div class="m-stats">
+                  <div class="st-cell">
+                    <span class="muted xs">{{ i18n.isRtl() ? 'المستخدمون' : 'Users' }}</span>
+                    <strong class="tab">{{ tenant.usersCount }}</strong>
+                  </div>
+                  <div class="st-cell">
+                    <span class="muted xs">{{ i18n.isRtl() ? 'العقارات' : 'Properties' }}</span>
+                    <strong class="tab">{{ tenant.propertiesCount }}</strong>
+                  </div>
+                  <div class="st-cell">
+                    <span class="muted xs">{{ i18n.isRtl() ? 'الإنشاء' : 'Created' }}</span>
+                    <strong class="tab sm">{{ tenant.createdAt | date:'mediumDate' }}</strong>
+                  </div>
+                </div>
+
+                <div class="fx m-acts">
+                  <button type="button" class="tn-btn bt sm flex-1" (click)="openCreateAdminModal(tenant)">
+                    <svg class="ico-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm10-3v6m-3-3h6" /></svg>
+                    <span>{{ i18n.t('tenants.createAdmin') }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="tn-btn bt sm flex-1"
+                    [class.is-danger]="tenant.isActive"
+                    [class.is-enable]="!tenant.isActive"
+                    [disabled]="togglingTenantId() === tenant.id"
+                    (click)="toggleTenantActive(tenant)"
+                  >
+                    <svg class="ico-xs" viewBox="0 0 24 24" aria-hidden="true">
+                      @if (tenant.isActive) { <path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10" /> } @else { <path d="M20 6 9 17l-5-5" /> }
+                    </svg>
+                    <span>{{ tenant.isActive ? i18n.t('tenants.suspend') : i18n.t('tenants.activate') }}</span>
+                  </button>
+                </div>
+              </article>
+            }
           </div>
         }
-      </div>
 
-      <!-- Pagination -->
-      <div class="pagination-bar card">
-        <div class="page-info">
-          إظهار {{ tenants().length }} من إجمالي {{ totalCount() }} مكتب (صفحة {{ currentPage }} من {{ totalPages() || 1 }})
-        </div>
-        <div class="page-nav">
-          <button
-            type="button"
-            class="btn btn-outline btn-sm touch-btn"
-            [disabled]="currentPage <= 1 || isLoading()"
-            (click)="onPageChange(currentPage - 1)"
-          >
-            السابق
-          </button>
-          <span>{{ currentPage }}</span>
-          <button
-            type="button"
-            class="btn btn-outline btn-sm touch-btn"
-            [disabled]="currentPage >= totalPages() || isLoading()"
-            (click)="onPageChange(currentPage + 1)"
-          >
-            التالي
-          </button>
-        </div>
-      </div>
+        <!-- Pagination Bar -->
+        <footer class="pg-bar fx">
+          <span class="muted sm tab">
+            {{ i18n.isRtl()
+              ? 'عرض ' + tenants().length + ' من ' + totalCount() + ' مكتب · صفحة ' + currentPage + ' من ' + (totalPages() || 1)
+              : 'Showing ' + tenants().length + ' of ' + totalCount() + ' tenants · Page ' + currentPage + ' of ' + (totalPages() || 1) }}
+          </span>
+          <div class="fx pg-nav">
+            <button type="button" class="tn-btn bt sm" [disabled]="currentPage <= 1 || isLoading()" (click)="onPageChange(currentPage - 1)">
+              {{ i18n.isRtl() ? 'السابق' : 'Previous' }}
+            </button>
+            <span class="pg-num tab">{{ currentPage }}</span>
+            <button type="button" class="tn-btn bt sm" [disabled]="currentPage >= totalPages() || isLoading()" (click)="onPageChange(currentPage + 1)">
+              {{ i18n.isRtl() ? 'التالي' : 'Next' }}
+            </button>
+          </div>
+        </footer>
+      </section>
 
-      <!-- CREATE TENANT MODAL -->
+      <!-- Create Tenant Modal -->
       @if (showCreateTenantModal()) {
-        <div class="modal-mask" (click)="closeCreateTenantModal()">
-          <div class="modal-box" (click)="$event.stopPropagation()">
-            <div class="box-head">
-              <div>
+        <div class="tn-mask" (click)="!isSubmittingTenant() && closeCreateTenantModal()">
+          <div class="tn-modal" data-testid="create-tenant-modal" (click)="$event.stopPropagation()">
+            <div class="m-head-bar fx">
+              <div class="stk tight">
                 <h2>{{ i18n.t('tenants.createTenant') }}</h2>
-                <p class="sub-head">إنشاء مكتب جديد مع إعدادات افتراضية وحساب المدير الأول</p>
+                <p class="muted sm">{{ i18n.isRtl() ? 'إنشاء مكتب جديد مع إعدادات افتراضية وحساب المدير الأول.' : 'Provision a new office tenant and its initial administrator account.' }}</p>
               </div>
-              <button type="button" class="close-x" (click)="closeCreateTenantModal()">✕</button>
+              <button type="button" class="close-sm" [disabled]="isSubmittingTenant()" (click)="closeCreateTenantModal()" [attr.aria-label]="i18n.isRtl() ? 'إغلاق' : 'Close'">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+              </button>
             </div>
 
-            @if (createTenantError()) {
-              <div class="err-box" data-testid="create-tenant-error">⚠️ {{ createTenantError() }}</div>
-            }
+            <form (ngSubmit)="submitCreateTenant()" class="modal-form stk">
+              <div class="modal-body stk">
+                @if (createTenantError()) {
+                  <div class="err-box fx" data-testid="create-tenant-error" role="alert">
+                    <svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" /></svg>
+                    <span>{{ createTenantError() }}</span>
+                  </div>
+                }
 
-            <form (ngSubmit)="submitCreateTenant()" class="modal-form">
-              <div class="form-row">
-                <label>اسم المكتب *</label>
-                <input
-                  type="text"
-                  [(ngModel)]="newTenant.name"
-                  name="name"
-                  class="input-control"
-                  maxlength="200"
-                  required
-                  placeholder="مثال: شركة النيل العقارية"
-                />
+                <div class="field stk tight">
+                  <label>{{ i18n.isRtl() ? 'اسم المكتب *' : 'Office Name *' }}</label>
+                  <input type="text" dir="auto" [(ngModel)]="newTenant.name" name="name" class="tn-in" maxlength="200" required [placeholder]="i18n.isRtl() ? 'مثال: شركة النيل العقارية' : 'e.g. Nile Developments'" />
+                </div>
+
+                <div class="field stk tight">
+                  <label>{{ i18n.isRtl() ? 'المعرّف الفريد (Slug) *' : 'Unique URL Slug *' }}</label>
+                  <input type="text" dir="ltr" [(ngModel)]="newTenant.slug" name="slug" class="tn-in ltr mono" maxlength="80" required placeholder="nile-realty" />
+                  <small class="hint">{{ i18n.isRtl() ? 'أحرف إنجليزية صغيرة وأرقام وشرطات فقط (3-80 حرفاً)' : 'Lowercase letters, numbers, and hyphens only (3–80 chars)' }}</small>
+                </div>
+
+                <hr class="divider" />
+                <span class="sec-kicker">{{ i18n.isRtl() ? 'بيانات مدير المكتب الأول' : 'FIRST OFFICE ADMINISTRATOR' }}</span>
+
+                <div class="field stk tight">
+                  <label>{{ i18n.isRtl() ? 'اسم مدير المكتب *' : 'Admin Full Name *' }}</label>
+                  <input type="text" dir="auto" [(ngModel)]="newTenant.adminFullName" name="adminFullName" class="tn-in" maxlength="200" required />
+                </div>
+
+                <div class="grid-2">
+                  <div class="field stk tight">
+                    <label>{{ i18n.isRtl() ? 'البريد الإلكتروني *' : 'Admin Email *' }}</label>
+                    <input type="email" dir="ltr" [(ngModel)]="newTenant.adminEmail" name="adminEmail" class="tn-in ltr mono" maxlength="256" required placeholder="admin@office.eg" />
+                  </div>
+                  <div class="field stk tight">
+                    <label>{{ i18n.isRtl() ? 'هاتف المكتب *' : 'Office Phone *' }}</label>
+                    <input type="tel" dir="ltr" [(ngModel)]="newTenant.adminOfficePhone" name="adminOfficePhone" class="tn-in ltr mono tab" placeholder="+201000000000" required />
+                  </div>
+                </div>
+
+                <div class="field stk tight">
+                  <label>{{ i18n.isRtl() ? 'كلمة المرور *' : 'Password *' }}</label>
+                  <input type="password" dir="ltr" [(ngModel)]="newTenant.adminPassword" name="adminPassword" class="tn-in ltr mono" minlength="8" required />
+                  <small class="hint">{{ i18n.isRtl() ? '8 أحرف على الأقل' : 'Minimum 8 characters' }}</small>
+                </div>
               </div>
 
-              <div class="form-row">
-                <label>المعرّف الفريد (Slug) *</label>
-                <input
-                  type="text"
-                  [(ngModel)]="newTenant.slug"
-                  name="slug"
-                  class="input-control ltr"
-                  maxlength="80"
-                  required
-                  placeholder="nile-realty"
-                />
-                <small class="hint-txt">أحرف إنجليزية صغيرة وأرقام وشرطات فقط (3-80 حرفاً)</small>
-              </div>
-
-              <hr class="divider" />
-
-              <div class="form-row">
-                <label>اسم مدير المكتب *</label>
-                <input
-                  type="text"
-                  [(ngModel)]="newTenant.adminFullName"
-                  name="adminFullName"
-                  class="input-control"
-                  maxlength="200"
-                  required
-                />
-              </div>
-
-              <div class="form-row">
-                <label>البريد الإلكتروني للمدير *</label>
-                <input
-                  type="email"
-                  [(ngModel)]="newTenant.adminEmail"
-                  name="adminEmail"
-                  class="input-control ltr"
-                  maxlength="256"
-                  required
-                />
-              </div>
-
-              <div class="form-row">
-                <label>هاتف المكتب *</label>
-                <input
-                  type="tel"
-                  [(ngModel)]="newTenant.adminOfficePhone"
-                  name="adminOfficePhone"
-                  class="input-control ltr"
-                  placeholder="+201000000000"
-                  required
-                />
-              </div>
-
-              <div class="form-row">
-                <label>كلمة المرور *</label>
-                <input
-                  type="password"
-                  [(ngModel)]="newTenant.adminPassword"
-                  name="adminPassword"
-                  class="input-control ltr"
-                  minlength="8"
-                  required
-                />
-              </div>
-
-              <div class="box-foot">
-                <button type="button" class="btn btn-secondary touch-btn" (click)="closeCreateTenantModal()">إلغاء</button>
-                <button type="submit" class="btn btn-primary touch-btn" [disabled]="isSubmittingTenant()">
-                  {{ isSubmittingTenant() ? 'جاري الإنشاء...' : 'إنشاء المكتب والمدير' }}
+              <div class="m-foot-bar fx">
+                <button type="button" class="tn-btn bt" [disabled]="isSubmittingTenant()" (click)="closeCreateTenantModal()">{{ i18n.isRtl() ? 'إلغاء' : 'Cancel' }}</button>
+                <button type="submit" class="tn-cta bt sm" data-testid="submit-create-tenant-btn" [disabled]="isSubmittingTenant()">
+                  {{ isSubmittingTenant()
+                    ? (i18n.isRtl() ? 'جاري الإنشاء...' : 'Creating...')
+                    : (i18n.isRtl() ? 'إنشاء المكتب والمدير' : 'Create Tenant & Admin') }}
                 </button>
               </div>
             </form>
@@ -304,74 +327,62 @@ const SLUG_REGEX = /^[a-z0-9-]{3,80}$/;
         </div>
       }
 
-      <!-- CREATE ADDITIONAL ADMIN MODAL -->
+      <!-- Provision Tenant Admin Modal -->
       @if (adminTargetTenant(); as target) {
-        <div class="modal-mask" (click)="closeCreateAdminModal()">
-          <div class="modal-box" (click)="$event.stopPropagation()">
-            <div class="box-head">
-              <div>
-                <h2>{{ i18n.t('tenants.createAdmin') }}</h2>
-                <p class="sub-head">{{ target.name }} ({{ target.slug }})</p>
-              </div>
-              <button type="button" class="close-x" (click)="closeCreateAdminModal()">✕</button>
+        <div class="tn-mask" (click)="!isSubmittingAdmin() && closeCreateAdminModal()">
+          <div class="tn-modal sm-modal" data-testid="create-admin-modal" (click)="$event.stopPropagation()">
+            <div class="m-head-bar fx">
+              <h2>{{ i18n.t('tenants.createAdmin') }}</h2>
+              <button type="button" class="close-sm" [disabled]="isSubmittingAdmin()" (click)="closeCreateAdminModal()" [attr.aria-label]="i18n.isRtl() ? 'إغلاق' : 'Close'">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+              </button>
             </div>
 
-            @if (createAdminError()) {
-              <div class="err-box" data-testid="create-admin-error">⚠️ {{ createAdminError() }}</div>
-            }
+            <form (ngSubmit)="submitCreateAdmin()" class="modal-form stk">
+              <div class="modal-body stk">
+                <div class="target-card fx">
+                  <span class="avatar">{{ getInitials(target.name) }}</span>
+                  <div class="stk tight min-0">
+                    <strong class="t-name" dir="auto">{{ target.name }}</strong>
+                    <span class="slug-pill ltr mono iso">{{ target.slug }}</span>
+                  </div>
+                </div>
 
-            <form (ngSubmit)="submitCreateAdmin()" class="modal-form">
-              <div class="form-row">
-                <label>الاسم الكامل *</label>
-                <input
-                  type="text"
-                  [(ngModel)]="newAdmin.fullName"
-                  name="fullName"
-                  class="input-control"
-                  maxlength="200"
-                  required
-                />
+                @if (createAdminError()) {
+                  <div class="err-box fx" data-testid="create-admin-error" role="alert">
+                    <svg class="ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" /></svg>
+                    <span>{{ createAdminError() }}</span>
+                  </div>
+                }
+
+                <div class="field stk tight">
+                  <label>{{ i18n.isRtl() ? 'الاسم الكامل *' : 'Full Name *' }}</label>
+                  <input type="text" dir="auto" [(ngModel)]="newAdmin.fullName" name="fullName" class="tn-in" maxlength="200" required />
+                </div>
+
+                <div class="field stk tight">
+                  <label>{{ i18n.isRtl() ? 'البريد الإلكتروني *' : 'Email Address *' }}</label>
+                  <input type="email" dir="ltr" [(ngModel)]="newAdmin.email" name="email" class="tn-in ltr mono" maxlength="256" required placeholder="admin@office.eg" />
+                </div>
+
+                <div class="field stk tight">
+                  <label>{{ i18n.isRtl() ? 'هاتف المكتب *' : 'Office Phone *' }}</label>
+                  <input type="tel" dir="ltr" [(ngModel)]="newAdmin.officePhone" name="officePhone" class="tn-in ltr mono tab" placeholder="+201000000000" required />
+                </div>
+
+                <div class="field stk tight">
+                  <label>{{ i18n.isRtl() ? 'كلمة المرور *' : 'Password *' }}</label>
+                  <input type="password" dir="ltr" [(ngModel)]="newAdmin.password" name="password" class="tn-in ltr mono" minlength="8" required />
+                  <small class="hint">{{ i18n.isRtl() ? '8 أحرف على الأقل' : 'Minimum 8 characters' }}</small>
+                </div>
               </div>
 
-              <div class="form-row">
-                <label>البريد الإلكتروني *</label>
-                <input
-                  type="email"
-                  [(ngModel)]="newAdmin.email"
-                  name="email"
-                  class="input-control ltr"
-                  maxlength="256"
-                  required
-                />
-              </div>
-
-              <div class="form-row">
-                <label>هاتف المكتب *</label>
-                <input
-                  type="tel"
-                  [(ngModel)]="newAdmin.officePhone"
-                  name="officePhone"
-                  class="input-control ltr"
-                  required
-                />
-              </div>
-
-              <div class="form-row">
-                <label>كلمة المرور *</label>
-                <input
-                  type="password"
-                  [(ngModel)]="newAdmin.password"
-                  name="password"
-                  class="input-control ltr"
-                  minlength="8"
-                  required
-                />
-              </div>
-
-              <div class="box-foot">
-                <button type="button" class="btn btn-secondary touch-btn" (click)="closeCreateAdminModal()">إلغاء</button>
-                <button type="submit" class="btn btn-primary touch-btn" [disabled]="isSubmittingAdmin()">
-                  {{ isSubmittingAdmin() ? 'جاري الإضافة...' : 'إنشاء مدير المكتب' }}
+              <div class="m-foot-bar fx">
+                <button type="button" class="tn-btn bt" [disabled]="isSubmittingAdmin()" (click)="closeCreateAdminModal()">{{ i18n.isRtl() ? 'إلغاء' : 'Cancel' }}</button>
+                <button type="submit" class="tn-cta bt sm" data-testid="submit-create-admin-btn" [disabled]="isSubmittingAdmin()">
+                  {{ isSubmittingAdmin()
+                    ? (i18n.isRtl() ? 'جاري الإضافة...' : 'Provisioning...')
+                    : (i18n.isRtl() ? 'إنشاء مدير المكتب' : 'Create Office Admin') }}
                 </button>
               </div>
             </form>
@@ -380,53 +391,90 @@ const SLUG_REGEX = /^[a-z0-9-]{3,80}$/;
       }
 
       @if (toastMessage()) {
-        <div class="toast" [ngClass]="toastType()">{{ toastMessage() }}</div>
+        <div class="tn-toast fx" data-testid="tenants-toast" [class.is-error]="toastType() === 'error'" role="status">
+          <span class="dot" aria-hidden="true"></span>
+          <span>{{ toastMessage() }}</span>
+          <button type="button" class="close-sm" (click)="toastMessage.set(null)" [attr.aria-label]="i18n.isRtl() ? 'إغلاق' : 'Dismiss'">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
       }
     </div>
   `,
   styles: [`
-    .tenants-page { display: flex; flex-direction: column; gap: 1rem; }
-    .page-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; h1 { font-size: 1.45rem; margin: 0; } }
-    .title-row { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
-    .superadmin-badge { font-size: 0.72rem; background: rgba(14,165,233,0.15); color: #38bdf8; border: 1px solid rgba(14,165,233,0.35); padding: 0.15rem 0.55rem; border-radius: 9999px; font-weight: 700; }
-    .subtitle { font-size: 0.84rem; color: var(--text-muted); margin: 0.25rem 0 0; }
-    .kpis-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.85rem; }
-    .kpi-card { display: flex; flex-direction: column; gap: 0.35rem; }
-    .kpi-label { font-size: 0.75rem; color: var(--text-muted); font-weight: 600; }
-    .kpi-value { font-size: 1.5rem; font-weight: 800; }
-    .toolbar { display: flex; gap: 0.75rem; flex-wrap: wrap; }
-    .filter-ctrl { max-width: 220px; }
-    .tenant-name { font-weight: 700; color: var(--text-main); }
-    .tenant-id { font-size: 0.72rem; color: var(--text-muted); font-family: monospace; }
-    .slug-pill { display: inline-block; font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: #38bdf8; background: rgba(14,165,233,0.12); padding: 0.15rem 0.45rem; border-radius: 0.3rem; }
-    .actions-cell { display: flex; gap: 0.4rem; flex-wrap: wrap; }
-    .touch-btn { min-height: 44px; }
-    .mobile-cards { display: none; flex-direction: column; gap: 0.75rem; }
-    .mobile-tenant-card { display: flex; flex-direction: column; gap: 0.75rem; }
-    .mobile-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
-    .mobile-card-stats { display: flex; gap: 1.25rem; font-size: 0.84rem; color: var(--text-muted); }
-    .mobile-card-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-    .flex-1 { flex: 1; }
-    .pagination-bar { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; font-size: 0.82rem; }
-    .page-nav { display: flex; align-items: center; gap: 0.65rem; }
-    .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 1rem; }
-    .modal-box { width: 100%; max-width: 480px; background: #162032; border: 1px solid var(--border-color); border-radius: 0.75rem; display: flex; flex-direction: column; max-height: 92vh; overflow-y: auto; }
-    .box-head { padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; h2 { font-size: 1.1rem; margin: 0; } }
-    .box-foot { padding: 0.75rem 1.25rem; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 0.5rem; }
-    .modal-form { display: flex; flex-direction: column; gap: 0.85rem; padding: 1.25rem; }
-    .form-row { display: flex; flex-direction: column; gap: 0.25rem; label { font-size: 0.76rem; color: var(--text-muted); font-weight: 600; } }
-    .divider { border: none; border-top: 1px solid var(--border-color); margin: 0.25rem 0; }
-    .toast { position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%); padding: 0.65rem 1.25rem; border-radius: 0.5rem; font-weight: 700; z-index: 2000; &.success { background: #10b981; color: #fff; } &.error { background: #ef4444; color: #fff; } }
-    .ltr { direction: ltr; text-align: left; }
-    .text-center { text-align: center; }
-    .py-5 { padding: 1.5rem 0; }
-    @media (max-width: 768px) {
-      .desktop-only { display: none; }
-      .mobile-cards { display: flex; }
-    }
+    :host { --l:#ffffff14; --lm:#ffffff1f; --o:#141312; --i:#1c1b19; --t:#eeeae3; --m:#a49d92; --g:#eeeae30f; --b:#eeeae329; --p:var(--ref-brand-primary); --a:var(--ref-brand-accent); display:block; font-family:var(--font-ref-stack); color:var(--t); }
+    .stk { display:flex; flex-direction:column; gap:.9rem; &.tight { gap:.22rem; } }
+    .fx { display:flex; align-items:center; gap:.55rem; flex-wrap:wrap; }
+    .tn-page { gap:1.15rem; padding-bottom:1.25rem; }
+    svg { fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; flex-shrink:0; }
+    .ico-sm { width:15px; height:15px; } .ico-xs { width:13px; height:13px; } .ico-lg { width:24px; height:24px; }
+    .muted { color:var(--m); } .sm { font-size:.79rem; margin:0; } .xs { font-size:.7rem; } .hint { font-size:.72rem; color:var(--m); }
+    .tab { font-variant-numeric:tabular-nums; } .mono { font-family:'JetBrains Mono',monospace; } .ltr { direction:ltr; text-align:left; } .iso { display:inline-block; unicode-bidi:isolate; } .min-0 { min-width:0; } .flex-1 { flex:1; }
+    .dot { width:6px; height:6px; border-radius:50%; background:var(--p); flex-shrink:0; &.is-super { background:#f2a33a; } } .sep { opacity:.5; }
+    .tn-hero { display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; gap:1rem; padding-bottom:1.05rem; border-bottom:1px solid var(--l); }
+    .tn-eyebrow { color:var(--m); }
+    .tn-title { margin:0; font:300 clamp(1.8rem,1.3rem + 1.8vw,2.5rem)/1.2 var(--font-ref-stack); }
+    .tn-sub { margin:0; font-size:.86rem; max-width:90ch; line-height:1.5; }
+    .tn-card { background:var(--i); border:1px solid var(--l); border-radius:10px; }
+    .kpis-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.85rem; }
+    .kpi { padding:.95rem 1.15rem; display:flex; flex-direction:column; gap:.3rem; }
+    .kpi-lbl { font-size:.72rem; font-weight:500; color:var(--m); }
+    .kpi-val { font-size:1.75rem; font-weight:300; line-height:1.1; align-self:flex-start; }
+    .txt-ok { color:#6ee7b7; } .txt-bad { color:#fca5a5; }
+    .tag { display:inline-flex; align-items:center; gap:.35rem; padding:.22rem .62rem; border-radius:999px; font-size:.72rem; font-weight:500; white-space:nowrap; border:1px solid var(--lm); background:var(--g); color:#d8d1c5; &.is-super { background:#f2a33a1f; border-color:#f2a33a59; color:#fcd34d; } &.is-count { color:var(--t); } &.is-ok { background:#10b9811f; border-color:#10b98152; color:#6ee7b7; .st-dot { background:#10b981; } } &.is-bad { background:#ef44441f; border-color:#ef444452; color:#fca5a5; .st-dot { background:#ef4444; } } }
+    .st-dot { width:6px; height:6px; border-radius:50%; }
+    .bt { display:inline-flex; align-items:center; justify-content:center; gap:.42rem; border-radius:999px; font-weight:500; white-space:nowrap; cursor:pointer; transition:.4s ease,transform .45s var(--ease-tactile); &:disabled { opacity:.45; cursor:not-allowed; } }
+    .tn-cta { padding:.66rem 1.25rem; background:var(--t); color:var(--i); font-size:.86rem; &:hover:not(:disabled) { background:#f7f4ef; transform:translateY(-1px); } &:hover .ico-sm { transform:translateX(3px); } &.sm { padding:.48rem 1rem; font-size:.8rem; } }
+    :host-context([dir='rtl']) .tn-cta:hover .ico-sm { transform:scaleX(-1) translateX(3px); }
+    .cta-dot { width:7px; height:7px; border-radius:50%; background:var(--p); }
+    .tn-btn { padding:.54rem .98rem; background:var(--g); border:1px solid var(--lm); color:var(--t); font-size:.82rem; &:hover:not(:disabled) { background:#eeeae324; border-color:#eeeae347; transform:translateY(-1px); } &.sm { padding:.38rem .76rem; font-size:.75rem; } &.is-danger { border-color:#ef444459; color:#fca5a5; &:hover:not(:disabled) { background:#ef444424; border-color:#ef444480; } } &.is-enable { border-color:#10b98159; color:#6ee7b7; &:hover:not(:disabled) { background:#10b98124; border-color:#10b98180; } } }
+    .toolbar { padding:.85rem 1rem; }
+    .tn-in { width:100%; height:40px; padding:0 .85rem; border-radius:6px; border:1px solid var(--lm); background:var(--o); color:var(--t); font:inherit; font-size:.84rem; outline:none; transition:.4s ease; &:focus { border-color:#f2a33a; box-shadow:0 0 0 3px #f2a33a29; } option { background:var(--i); color:var(--t); } }
+    .tn-sel { appearance:none; width:auto; min-width:155px; padding-inline-end:2rem; background:var(--o) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a49d92' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right .65rem center / 12px; }
+    :host-context([dir='rtl']) .tn-sel { background-position:left .65rem center; }
+    .sz-sel { min-width:118px; }
+    .data-shell { overflow:hidden; }
+    .tn-table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:.84rem; }
+    th { text-align:start; padding:.78rem 1rem; font-size:.72rem; font-weight:500; color:var(--m); border-bottom:1px solid var(--l); white-space:nowrap; }
+    td { padding:.82rem 1rem; border-bottom:1px solid var(--l); vertical-align:middle; white-space:nowrap; }
+    .tn-row { transition:background .4s ease; &:hover { background:#24221f; } &:last-child td { border-bottom:none; } }
+    .t-cell { flex-wrap:nowrap; gap:.65rem; }
+    .avatar { width:34px; height:34px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:.75rem; font-weight:600; flex-shrink:0; background:#10b9811f; border:1px solid #10b9814d; color:#6ee7b7; &.is-bad { background:#ef44441f; border-color:#ef44444d; color:#fca5a5; } }
+    .t-name { font-weight:500; color:var(--t); font-size:.88rem; align-self:flex-start; } .t-id { font-size:.7rem; color:var(--m); align-self:flex-start; }
+    .slug-pill { font-size:.74rem; color:#7dd3fc; background:#38bdf817; border:1px solid #38bdf838; padding:.14rem .5rem; border-radius:6px; align-self:flex-start; }
+    .count-num { font-weight:500; color:var(--t); }
+    .acts { flex-wrap:nowrap; gap:.4rem; }
+    .tn-cards { display:none; padding:.9rem; }
+    .m-card { padding:.95rem; border-radius:10px; background:var(--o); border:1px solid var(--l); gap:.75rem; }
+    .m-head { justify-content:space-between; flex-wrap:nowrap; align-items:flex-start; }
+    .m-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; padding:.6rem .75rem; border-radius:8px; background:var(--i); border:1px solid var(--l); }
+    .st-cell { display:flex; flex-direction:column; gap:.15rem; min-width:0; }
+    .m-acts { gap:.45rem; }
+    .empty { align-items:center; text-align:center; padding:3rem 1.5rem; h3 { margin:0; font-size:1.1rem; font-weight:500; } p { margin:0; max-width:44ch; } }
+    .ico-frame { width:48px; height:48px; border-radius:12px; background:var(--o); border:1px solid var(--lm); color:var(--m); display:inline-flex; align-items:center; justify-content:center; }
+    .pg-bar { justify-content:space-between; padding:.8rem 1rem; border-top:1px solid var(--l); background:var(--o); }
+    .pg-num { min-width:28px; text-align:center; font-size:.8rem; color:var(--t); }
+    .skel-list { padding:1rem; } .skel-row { height:46px; border-radius:8px; background:#eeeae312; }
+    .tn-mask { position:fixed; inset:0; background:#0e0d0cc7; backdrop-filter:blur(8px); z-index:1000; display:flex; align-items:center; justify-content:center; padding:1rem; }
+    .tn-modal { width:100%; max-width:520px; max-height:92vh; background:var(--i); border:1px solid var(--b); border-radius:12px; display:flex; flex-direction:column; overflow:hidden; &.sm-modal { max-width:460px; } }
+    .modal-form { flex:1; min-height:0; gap:0; }
+    .m-head-bar,.m-foot-bar { padding:.95rem 1.2rem; justify-content:space-between; h2 { margin:0; font-size:1.05rem; font-weight:500; } }
+    .m-head-bar { border-bottom:1px solid var(--l); } .m-foot-bar { border-top:1px solid var(--l); justify-content:flex-end; }
+    .modal-body { flex:1; overflow-y:auto; padding:1.1rem 1.2rem; }
+    .field label { font-size:.78rem; font-weight:500; color:#d8d1c5; }
+    .grid-2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
+    .divider { border:none; border-top:1px solid var(--l); margin:.2rem 0; }
+    .sec-kicker { font-size:.69rem; letter-spacing:.08em; color:var(--m); font-weight:500; }
+    .target-card { padding:.75rem .9rem; border-radius:8px; background:var(--o); border:1px solid var(--l); flex-wrap:nowrap; }
+    .err-box { padding:.7rem .9rem; border-radius:8px; background:#ef44441a; border:1px solid #ef444452; color:#fca5a5; font-size:.8rem; flex-wrap:nowrap; }
+    .close-sm { width:30px; height:30px; border-radius:50%; border:1px solid var(--b); color:var(--t); display:inline-flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0; svg { width:13px; height:13px; } &:hover { background:var(--g); } }
+    .tn-toast { position:fixed; bottom:1.4rem; inset-inline-end:1.5rem; z-index:2000; padding:.68rem 1.05rem; border-radius:999px; background:var(--i); border:1px solid #10b98166; box-shadow:0 12px 32px #00000080; font-size:.82rem; font-weight:500; max-width:calc(100vw - 2rem); &.is-error { border-color:#ef444473; .dot { background:#ef4444; } } }
+    @media (max-width:860px) { .tn-table-wrap { display:none; } .tn-cards { display:flex; } }
+    @media (max-width:640px) { .tn-hero { align-items:stretch; } .tn-cta { width:100%; } .kpis-grid { grid-template-columns:1fr; } .tn-sel { flex:1 1 130px; } .grid-2 { grid-template-columns:1fr; } .tn-toast { inset-inline-end:auto; left:50%; transform:translateX(-50%); } }
   `]
 })
-export class AdminTenantsComponent implements OnInit {
+export class AdminTenantsComponent implements OnInit, OnDestroy {
   private readonly tenantsService = inject(TenantsService);
   readonly i18n = inject(I18nService);
 
@@ -462,6 +510,18 @@ export class AdminTenantsComponent implements OnInit {
     this.loadTenants();
   }
 
+  ngOnDestroy(): void {
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+  }
+
+  onEscapeKey(): void {
+    if (this.adminTargetTenant() && !this.isSubmittingAdmin()) {
+      this.closeCreateAdminModal();
+    } else if (this.showCreateTenantModal() && !this.isSubmittingTenant()) {
+      this.closeCreateTenantModal();
+    }
+  }
+
   loadTenants(): void {
     this.isLoading.set(true);
     const isActive =
@@ -478,7 +538,10 @@ export class AdminTenantsComponent implements OnInit {
         },
         error: (err) => {
           this.isLoading.set(false);
-          this.showToast(extractApiErrorMessage(err, 'تعذر تحميل قائمة المكاتب'), 'error');
+          this.showToast(
+            extractApiErrorMessage(err, this.i18n.isRtl() ? 'تعذر تحميل قائمة المكاتب' : 'Failed to load tenants'),
+            'error'
+          );
         }
       });
   }
@@ -506,14 +569,21 @@ export class AdminTenantsComponent implements OnInit {
         );
         this.showToast(
           nextState
-            ? `تم تفعيل مكتب "${tenant.name}" بنجاح.`
-            : `تم إيقاف مكتب "${tenant.name}" وإبطال جميع جلسات التحديث النشطة.`,
+            ? (this.i18n.isRtl()
+                ? `تم تفعيل مكتب "${tenant.name}" بنجاح.`
+                : `Tenant "${tenant.name}" activated.`)
+            : (this.i18n.isRtl()
+                ? `تم إيقاف مكتب "${tenant.name}" وإبطال جميع الجلسات النشطة.`
+                : `Tenant "${tenant.name}" suspended and active sessions revoked.`),
           'success'
         );
       },
       error: (err) => {
         this.togglingTenantId.set(null);
-        this.showToast(extractApiErrorMessage(err, 'تعذر تحديث حالة المكتب'), 'error');
+        this.showToast(
+          extractApiErrorMessage(err, this.i18n.isRtl() ? 'تعذر تحديث حالة المكتب' : 'Failed to update tenant status'),
+          'error'
+        );
       }
     });
   }
@@ -538,17 +608,23 @@ export class AdminTenantsComponent implements OnInit {
     const adminOfficePhone = this.newTenant.adminOfficePhone.trim();
 
     if (!name || !slug || !adminFullName || !adminEmail || !adminPassword || !adminOfficePhone) {
-      this.createTenantError.set('يرجى ملء جميع الحقول المطلوبة.');
+      this.createTenantError.set(this.i18n.isRtl() ? 'يرجى ملء جميع الحقول المطلوبة.' : 'Please fill in all required fields.');
       return;
     }
 
     if (!SLUG_REGEX.test(slug)) {
-      this.createTenantError.set('المعرّف (Slug) يجب أن يحتوي على 3-80 حرفاً إنجليزياً صغيراً أو أرقاماً أو شرطات.');
+      this.createTenantError.set(
+        this.i18n.isRtl()
+          ? 'المعرّف (Slug) يجب أن يحتوي على 3-80 حرفاً إنجليزياً صغيراً أو أرقاماً أو شرطات.'
+          : 'Slug must be 3–80 lowercase letters, numbers, or hyphens.'
+      );
       return;
     }
 
     if (adminPassword.length < 8) {
-      this.createTenantError.set('كلمة مرور المدير يجب أن لا تقل عن 8 أحرف.');
+      this.createTenantError.set(
+        this.i18n.isRtl() ? 'كلمة مرور المدير يجب أن لا تقل عن 8 أحرف.' : 'Password must be at least 8 characters.'
+      );
       return;
     }
 
@@ -568,17 +644,22 @@ export class AdminTenantsComponent implements OnInit {
         next: () => {
           this.isSubmittingTenant.set(false);
           this.closeCreateTenantModal();
-          this.showToast('تم إنشاء المكتب وحساب المدير بنجاح!', 'success');
+          this.showToast(
+            this.i18n.isRtl() ? 'تم إنشاء المكتب وحساب المدير بنجاح!' : 'Tenant and office admin created!',
+            'success'
+          );
           this.loadTenants();
         },
         error: (err) => {
           this.isSubmittingTenant.set(false);
           if (err?.status === 409) {
             this.createTenantError.set(
-              extractApiErrorMessage(err, 'المعرّف (Slug) أو البريد الإلكتروني مسجل مسبقاً.')
+              extractApiErrorMessage(err, this.i18n.isRtl() ? 'المعرّف (Slug) أو البريد الإلكتروني مسجل مسبقاً.' : 'Slug or email already exists.')
             );
           } else {
-            this.createTenantError.set(extractApiErrorMessage(err, 'تعذر إنشاء المكتب'));
+            this.createTenantError.set(
+              extractApiErrorMessage(err, this.i18n.isRtl() ? 'تعذر إنشاء المكتب' : 'Failed to create tenant')
+            );
           }
         }
       });
@@ -605,12 +686,14 @@ export class AdminTenantsComponent implements OnInit {
     const officePhone = this.newAdmin.officePhone.trim();
 
     if (!fullName || !email || !password || !officePhone) {
-      this.createAdminError.set('يرجى ملء جميع الحقول المطلوبة.');
+      this.createAdminError.set(this.i18n.isRtl() ? 'يرجى ملء جميع الحقول المطلوبة.' : 'Please fill in all required fields.');
       return;
     }
 
     if (password.length < 8) {
-      this.createAdminError.set('كلمة المرور يجب أن لا تقل عن 8 أحرف.');
+      this.createAdminError.set(
+        this.i18n.isRtl() ? 'كلمة المرور يجب أن لا تقل عن 8 أحرف.' : 'Password must be at least 8 characters.'
+      );
       return;
     }
 
@@ -628,20 +711,34 @@ export class AdminTenantsComponent implements OnInit {
         next: () => {
           this.isSubmittingAdmin.set(false);
           this.closeCreateAdminModal();
-          this.showToast('تم إضافة مدير المكتب بنجاح!', 'success');
+          this.showToast(
+            this.i18n.isRtl() ? 'تم إضافة مدير المكتب بنجاح!' : 'Office admin provisioned!',
+            'success'
+          );
           this.loadTenants();
         },
         error: (err) => {
           this.isSubmittingAdmin.set(false);
           if (err?.status === 409) {
             this.createAdminError.set(
-              extractApiErrorMessage(err, 'البريد الإلكتروني مستخدم بالفعل.')
+              extractApiErrorMessage(err, this.i18n.isRtl() ? 'البريد الإلكتروني مستخدم بالفعل.' : 'Email is already in use.')
             );
           } else {
-            this.createAdminError.set(extractApiErrorMessage(err, 'تعذر إضافة مدير المكتب'));
+            this.createAdminError.set(
+              extractApiErrorMessage(err, this.i18n.isRtl() ? 'تعذر إضافة مدير المكتب' : 'Failed to create office admin')
+            );
           }
         }
       });
+  }
+
+  getInitials(name: string): string {
+    if (!name) return 'T';
+    const parts = name.trim().split(/\s+/);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+    return parts[0].substring(0, 2).toUpperCase();
   }
 
   private emptyTenantForm(): CreateTenantRequest {

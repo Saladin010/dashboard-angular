@@ -140,6 +140,8 @@ export class BrandingThemeService {
     const style = document.documentElement.style;
     style.setProperty('--primary', tokens.primary);
     style.setProperty('--primary-hover', tokens.primaryHover);
+    style.setProperty('--brand-primary', tokens.primary);
+    style.setProperty('--brand-primary-hover', tokens.primaryHover);
     style.setProperty('--brand-accent', tokens.brandAccent);
     style.setProperty('--brand-primary-contrast', tokens.brandPrimaryContrast);
   }

@@ -1,0 +1,178 @@
+// Motion System — derived strictly from _reference/motion.json
+// No infinite marquee loops or scroll-linked parallax (absent in reference).
+
+html {
+  scroll-behavior: smooth;
+}
+
+:root {
+  // Easing curves (_reference/motion.json)
+  --ease-editorial: cubic-bezier(0.2, 0.7, 0.2, 1); // Headline, Photo, Blockquote
+  --ease-tactile: cubic-bezier(0.3, 0.7, 0.2, 1);   // Switch, Neighbourhood flex-grow, UI
+  --ease-reveal: cubic-bezier(0.6, 0, 0.2, 1);      // Cut-away clip-path
+  --ease-subtle: ease;                              // Glow, Color, Portrait filter, Fade
+
+  // Durations (_reference/motion.json)
+  --dur-glow: 0.4s;
+  --dur-switch: 0.45s;
+  --dur-color: 0.5s;
+  --dur-ui: 0.55s;
+  --dur-quote: 0.6s;
+  --dur-accordion: 0.7s;
+  --dur-headline: 0.9s;
+  --dur-fade: 1.1s;
+  --dur-media: 1.2s;
+
+  // Stagger cadence
+  --stagger-step: 80ms;
+
+  // Card hover delta (_reference/motion.json: matrix(1.1, 0, 0, 1.1, 0, -3))
+  --ref-card-hover-transform: translate3d(0, -3px, 0) scale(1.1);
+}
+
+// Viewport reveal (Headline: opacity + translate, 0.9s ease-editorial)
+.re-reveal {
+  opacity: 0;
+  translate: 0 24px;
+  transition:
+    opacity var(--dur-headline) var(--ease-editorial),
+    translate var(--dur-headline) var(--ease-editorial);
+  transition-delay: calc(var(--stagger-index, 0) * var(--stagger-step));
+  will-change: opacity, translate;
+
+  &.is-visible {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+// Pure fade reveal (div: opacity 1.1s ease)
+.re-reveal--fade {
+  translate: none;
+  transition: opacity var(--dur-fade) var(--ease-subtle);
+  transition-delay: calc(var(--stagger-index, 0) * var(--stagger-step));
+  will-change: opacity;
+
+  &.is-visible {
+    opacity: 1;
+    translate: none;
+  }
+}
+
+// Cut-away clip-path reveal (1.2s cubic-bezier(0.6, 0, 0.2, 1))
+.re-reveal--clip {
+  opacity: 1;
+  translate: none;
+  clip-path: inset(0 0 100% 0);
+  transition: clip-path var(--dur-media) var(--ease-reveal);
+  transition-delay: calc(var(--stagger-index, 0) * var(--stagger-step));
+  will-change: clip-path;
+
+  &.is-visible {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+// Blockquote reveal (opacity 0.5s ease, translate 0.6s ease-editorial)
+.re-reveal--quote {
+  opacity: 0;
+  translate: 0 16px;
+  transition:
+    opacity var(--dur-color) var(--ease-subtle),
+    translate var(--dur-quote) var(--ease-editorial);
+  transition-delay: calc(var(--stagger-index, 0) * var(--stagger-step));
+  will-change: opacity, translate;
+
+  &.is-visible {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+// Masked text-line reveal (Headline timing; slight vertical bleed keeps Arabic diacritics unclipped)
+.re-text-reveal {
+  display: block;
+  overflow: hidden;
+  padding-block: 0.1em;
+  margin-block: -0.1em;
+
+  .re-text-reveal__line {
+    display: block;
+    opacity: 0;
+    translate: 0 100%;
+    transition:
+      opacity var(--dur-headline) var(--ease-editorial),
+      translate var(--dur-headline) var(--ease-editorial);
+    transition-delay: calc(var(--stagger-index, 0) * var(--stagger-step));
+    will-change: opacity, translate;
+  }
+
+  &.is-visible .re-text-reveal__line {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+// Photo zoom & filter (Photo: filter 0.7s ease, transform 1.2s ease-editorial)
+.re-media-zoom {
+  transition:
+    filter var(--dur-accordion) var(--ease-subtle),
+    transform var(--dur-media) var(--ease-editorial);
+  will-change: transform;
+}
+
+// Portrait tone shift (Portrait: filter 0.7s ease)
+.re-portrait-tone {
+  transition: filter var(--dur-accordion) var(--ease-subtle);
+}
+
+// Neighbourhood accordion flex-grow (0.7s ease-tactile)
+.re-accordion-panel {
+  transition: flex-grow var(--dur-accordion) var(--ease-tactile);
+}
+
+// Architectural window / switch glow (0.45s ease)
+.re-light-glow {
+  transition:
+    background-color var(--dur-switch) var(--ease-subtle),
+    box-shadow var(--dur-switch) var(--ease-subtle);
+}
+
+// Featured card hover lift (exact reference hover delta)
+.re-hover-lift {
+  transition: transform var(--dur-ui) var(--ease-tactile);
+
+  &:hover,
+  &:focus-visible {
+    transform: var(--ref-card-hover-transform);
+  }
+}
+
+// Respect user motion preference
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .re-reveal,
+  .re-reveal--fade,
+  .re-reveal--clip,
+  .re-reveal--quote,
+  .re-text-reveal .re-text-reveal__line {
+    opacity: 1 !important;
+    translate: none !important;
+    clip-path: none !important;
+    transition: none !important;
+    transition-delay: 0s !important;
+    will-change: auto !important;
+  }
+
+  .re-media-zoom,
+  .re-portrait-tone,
+  .re-accordion-panel,
+  .re-light-glow,
+  .re-hover-lift {
+    transition-duration: 0.01ms !important;
+    transform: none !important;
+  }
+}

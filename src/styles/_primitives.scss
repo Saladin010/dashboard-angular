@@ -1,0 +1,317 @@
+// Base UI Primitives — prefixed with .ref-* to avoid colliding with existing dashboard styles.
+// Mirrors exact tokens & hover deltas from _reference/tokens.json and _reference/motion.json.
+
+// ---------------------------------------------------------------------------
+// Containers
+// ---------------------------------------------------------------------------
+.ref-container {
+  width: 100%;
+  max-width: var(--ref-container-max);
+  margin-inline: auto;
+  padding-inline: var(--ref-section-px);
+
+  &--xl { max-width: var(--ref-container-xl); }
+  &--lg { max-width: var(--ref-container-lg); }
+  &--md { max-width: var(--ref-container-md); }
+  &--sm { max-width: var(--ref-container-sm); }
+  &--prose { max-width: var(--ref-container-prose); }
+  &--narrow { max-width: var(--ref-container-narrow); }
+  &--xs { max-width: var(--ref-container-xs); }
+  &--2xs { max-width: var(--ref-container-2xs); }
+}
+
+// ---------------------------------------------------------------------------
+// Buttons
+// ---------------------------------------------------------------------------
+.ref-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.8rem 1.45rem;
+  border-radius: var(--ref-radius-pill);
+  border: 1px solid transparent;
+  font-family: var(--font-ref-stack);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-glow) var(--ease-subtle),
+    color var(--dur-glow) var(--ease-subtle),
+    border-color var(--dur-glow) var(--ease-subtle),
+    transform var(--dur-switch) var(--ease-tactile);
+
+  &:focus-visible {
+    outline: 2px solid var(--ref-brand-primary);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  // Primary ink button (#1c1b19 -> #2e2c29 hover delta)
+  &--primary {
+    background-color: var(--ref-ink);
+    color: var(--ref-text-on-dark);
+
+    &:hover:not(:disabled) {
+      background-color: var(--ref-ink-hover);
+    }
+  }
+
+  // Dynamic white-label branded button (BrandingThemeService)
+  &--brand {
+    background-color: var(--ref-brand-primary);
+    color: var(--ref-brand-contrast);
+
+    &:hover:not(:disabled) {
+      background-color: var(--ref-brand-primary-hover);
+    }
+  }
+
+  // Outline button on light surfaces (fills ink on hover)
+  &--outline {
+    background-color: transparent;
+    border-color: var(--ref-border-light);
+    color: var(--ref-text-ink);
+
+    &:hover:not(:disabled) {
+      background-color: var(--ref-ink);
+      border-color: var(--ref-ink);
+      color: var(--ref-text-on-dark);
+    }
+  }
+
+  // Outline button on dark surfaces (fills canvas on hover)
+  &--outline-dark {
+    background-color: transparent;
+    border-color: var(--ref-border-dark);
+    color: var(--ref-text-on-dark);
+
+    &:hover:not(:disabled) {
+      background-color: var(--ref-text-on-dark);
+      border-color: var(--ref-text-on-dark);
+      color: var(--ref-ink);
+    }
+  }
+
+  // Warm amber accent CTA
+  &--amber {
+    background-color: var(--ref-amber);
+    color: var(--ref-ink);
+
+    &:hover:not(:disabled) {
+      background-color: var(--ref-amber-hover);
+      color: var(--ref-text-on-dark);
+    }
+  }
+
+  // Subtle ghost action
+  &--ghost {
+    background-color: transparent;
+    color: inherit;
+
+    &:hover:not(:disabled) {
+      background-color: var(--ref-dark-glass);
+    }
+  }
+
+  &--sm {
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+  }
+
+  &--lg {
+    padding: 0.95rem 1.85rem;
+    font-size: 1rem;
+  }
+}
+
+[dir='rtl'] .ref-btn {
+  letter-spacing: 0;
+}
+
+// ---------------------------------------------------------------------------
+// Links (reference hover delta: #1c1b19 -> #c97a12 color & borderColor)
+// ---------------------------------------------------------------------------
+.ref-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--ref-text-ink);
+  font-family: var(--font-ref-stack);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  border-bottom: 1px solid transparent;
+  transition:
+    color var(--dur-color) var(--ease-subtle),
+    border-color var(--dur-color) var(--ease-subtle);
+
+  &:hover,
+  &:focus-visible {
+    color: var(--ref-amber-hover);
+    border-color: var(--ref-amber-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ref-brand-primary);
+    outline-offset: 2px;
+  }
+
+  &--on-dark {
+    color: var(--ref-text-on-dark);
+
+    &:hover,
+    &:focus-visible {
+      color: var(--ref-amber);
+      border-color: var(--ref-amber);
+    }
+  }
+
+  &--underline {
+    border-bottom-color: currentColor;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Pills / Badges
+// ---------------------------------------------------------------------------
+.ref-pill,
+.ref-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.32rem 0.78rem;
+  border-radius: var(--ref-radius-pill);
+  font-family: var(--font-ref-stack);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background-color: var(--ref-sand);
+  color: var(--ref-text-ink);
+  border: 1px solid var(--ref-border-light);
+
+  &--dark {
+    background-color: var(--ref-dark-glass);
+    color: var(--ref-text-on-dark);
+    border-color: var(--ref-border-dark);
+  }
+
+  &--amber {
+    background-color: rgba(242, 163, 58, 0.16);
+    color: var(--ref-amber);
+    border-color: rgba(242, 163, 58, 0.45);
+  }
+
+  &--brand {
+    background-color: var(--ref-brand-primary);
+    color: var(--ref-brand-contrast);
+    border-color: transparent;
+  }
+
+  &__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--ref-radius-circle);
+    background-color: var(--ref-amber);
+    box-shadow: var(--ref-shadow-glow-sm);
+    flex-shrink: 0;
+  }
+}
+
+[dir='rtl'] {
+  .ref-pill,
+  .ref-badge {
+    letter-spacing: 0;
+    text-transform: none;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Cards
+// ---------------------------------------------------------------------------
+.ref-card {
+  border-radius: var(--ref-radius-md);
+  background-color: var(--ref-paper);
+  color: var(--ref-text-ink);
+  border: 1px solid var(--ref-border-light);
+  overflow: hidden;
+
+  &--dark {
+    background-color: var(--ref-charcoal);
+    color: var(--ref-text-on-dark);
+    border-color: var(--ref-border-dark);
+  }
+
+  &--elevated {
+    box-shadow: var(--ref-shadow-card);
+  }
+
+  &--arch {
+    border-radius: var(--ref-radius-arch);
+  }
+
+  &--hairline {
+    border: none;
+    box-shadow: var(--ref-shadow-hairline);
+  }
+
+  &--interactive {
+    transition: transform var(--dur-ui) var(--ease-tactile);
+
+    &:hover,
+    &:focus-within {
+      transform: var(--ref-card-hover-transform);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Inputs & Selects (16px / 400 / 22.4px matching _reference/tokens.json)
+// ---------------------------------------------------------------------------
+.ref-input,
+.ref-select {
+  width: 100%;
+  padding: 0.78rem 1rem;
+  border-radius: var(--ref-radius-md);
+  border: 1px solid var(--ref-border-light);
+  background-color: var(--ref-paper);
+  color: var(--ref-text-ink);
+  font-family: var(--font-ref-stack);
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.4;
+  outline: none;
+  transition:
+    border-color var(--dur-glow) var(--ease-subtle),
+    background-color var(--dur-glow) var(--ease-subtle);
+
+  &::placeholder {
+    color: var(--ref-text-dim);
+  }
+
+  &:focus {
+    border-color: var(--ref-brand-primary);
+  }
+
+  &--on-dark {
+    background-color: var(--ref-dark-glass);
+    border-color: var(--ref-border-dark);
+    color: var(--ref-text-on-dark);
+
+    &::placeholder {
+      color: var(--ref-text-on-dark-muted);
+    }
+  }
+}
+
+.ref-select {
+  line-height: 1.2;
+}

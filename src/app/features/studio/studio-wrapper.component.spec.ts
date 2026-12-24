@@ -1610,4 +1610,19 @@ describe('StudioWrapperComponent (Property Assembly Studio)', () => {
       API_CONFIG.studioBaseUrl
     );
   });
+
+  it('renders zero emojis across wrapper and panels and cancels placement/prompt on Escape', () => {
+    bootstrapAssembly();
+    const text = (fixture.nativeElement.textContent || '') as string;
+    expect(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(text)).toBeFalse();
+
+    component.isPlacingHotspot.set(true);
+    component.pendingDoorwayPrompt.set({ sourceId: 'a', targetId: 'b', existingPairId: 'p1' });
+    component.onEscapeKey();
+    expect(component.pendingDoorwayPrompt()).toBeNull();
+    expect(component.isPlacingHotspot()).toBeTrue();
+
+    component.onEscapeKey();
+    expect(component.isPlacingHotspot()).toBeFalse();
+  });
 });

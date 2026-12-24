@@ -23,3 +23,129 @@ $status-info: #0ea5e9;
 
 $font-ar: 'Cairo', system-ui, -apple-system, sans-serif;
 $font-en: 'Inter', system-ui, -apple-system, sans-serif;
+
+// ---------------------------------------------------------------------------
+// Reference Visual DNA Tokens (_reference/tokens.json)
+// Neutral architectural palette + amber accents + white-label brand hooks.
+// ---------------------------------------------------------------------------
+$ref-canvas: #eeeae3;
+$ref-paper: #f7f4ef;
+$ref-sand: #e2dcd2;
+$ref-stone: #d8d1c5;
+$ref-cool: #dde3e6;
+$ref-mist: #cfcfcd;
+
+$ref-obsidian: #141312;
+$ref-ink: #1c1b19;
+$ref-ink-hover: #2e2c29;
+$ref-charcoal: #24221f;
+$ref-umber: #4a3a24;
+$ref-dark-glass: rgba(238, 234, 227, 0.06);
+
+$ref-text-ink: #1c1b19;
+$ref-text-muted: #5d5850;
+$ref-text-on-dark: #eeeae3;
+$ref-text-on-dark-muted: #a49d92;
+$ref-text-dim: #8a847a;
+$ref-border-light: rgba(28, 27, 25, 0.18);
+$ref-border-dark: rgba(238, 234, 227, 0.16);
+
+$ref-amber: #f2a33a;
+$ref-amber-hover: #c97a12;
+
+:root {
+  // Light architectural surfaces
+  --ref-canvas: #{$ref-canvas};
+  --ref-paper: #{$ref-paper};
+  --ref-sand: #{$ref-sand};
+  --ref-stone: #{$ref-stone};
+  --ref-cool: #{$ref-cool};
+  --ref-mist: #{$ref-mist};
+
+  // Dark editorial surfaces
+  --ref-obsidian: #{$ref-obsidian};
+  --ref-ink: #{$ref-ink};
+  --ref-ink-hover: #{$ref-ink-hover};
+  --ref-charcoal: #{$ref-charcoal};
+  --ref-umber: #{$ref-umber};
+  --ref-dark-glass: #{$ref-dark-glass};
+
+  // Text & hairline borders
+  --ref-text-ink: #{$ref-text-ink};
+  --ref-text-muted: #{$ref-text-muted};
+  --ref-text-on-dark: #{$ref-text-on-dark};
+  --ref-text-on-dark-muted: #{$ref-text-on-dark-muted};
+  --ref-text-dim: #{$ref-text-dim};
+  --ref-border-light: #{$ref-border-light};
+  --ref-border-dark: #{$ref-border-dark};
+
+  // Warm amber accents
+  --ref-amber: #{$ref-amber};
+  --ref-amber-hover: #{$ref-amber-hover};
+
+  // White-label brand hooks (fed dynamically by BrandingThemeService)
+  --ref-brand-primary: var(--brand-primary, var(--primary, #10b981));
+  --ref-brand-primary-hover: var(--brand-primary-hover, var(--primary-hover, #059669));
+  --ref-brand-accent: var(--brand-accent, #38bdf8);
+  --ref-brand-contrast: var(--brand-primary-contrast, #ffffff);
+
+  // Container max-widths (_reference/tokens.json)
+  --ref-container-max: 1440px;
+  --ref-container-xl: 1360px;
+  --ref-container-lg: 1120px;
+  --ref-container-md: 900px;
+  --ref-container-sm: 760px;
+  --ref-container-prose: 720px;
+  --ref-container-narrow: 640px;
+  --ref-container-xs: 540px;
+  --ref-container-2xs: 520px;
+
+  // Section spacing & grid gaps (Desktop defaults)
+  --ref-section-py: 140px;
+  --ref-section-py-tight: 120px;
+  --ref-section-py-spacious: 150px;
+  --ref-section-px: 40px;
+  --ref-section-gap: 48px;
+  --ref-grid-listings-gap: 40px 32px;
+  --ref-grid-agents-gap: 48px 28px;
+  --ref-grid-split-gap: 56px;
+  --ref-grid-windows-gap: 10px;
+
+  // Radii (_reference/tokens.json)
+  --ref-radius-pill: 999px;
+  --ref-radius-circle: 50%;
+  --ref-radius-arch: 220px 220px 6px 6px;
+  --ref-radius-lg: 10px;
+  --ref-radius-md: 6px;
+  --ref-radius-sm: 4px;
+  --ref-radius-xs: 2px;
+
+  // Shadows & amber glows (_reference/tokens.json)
+  --ref-shadow-glow-sm: 0 0 8px 2px rgba(242, 163, 58, 0.6);
+  --ref-shadow-glow-md: 0 0 14px 3px rgba(242, 163, 58, 0.65);
+  --ref-shadow-glow-lg: 0 0 14px 4px rgba(242, 163, 58, 0.75);
+  --ref-shadow-card:
+    0 0.602187px 1.56569px -1.5px rgba(0, 0, 0, 0.17),
+    0 2.28853px 5.95019px -3px rgba(0, 0, 0, 0.14),
+    0 10px 26px -4.5px rgba(0, 0, 0, 0.02);
+  --ref-shadow-hairline: 0 0 0 1px #000000 inset;
+
+  // Font references (paired with _typography.scss)
+  --font-ref-latin: 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
+  --font-ref-arabic: 'IBM Plex Sans Arabic', 'Cairo', system-ui, -apple-system, sans-serif;
+  --font-ref-stack: 'Hanken Grotesk', 'IBM Plex Sans Arabic', 'Cairo', system-ui, -apple-system, sans-serif;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --ref-section-py: 80px;
+    --ref-section-py-tight: 72px;
+    --ref-section-py-spacious: 96px;
+    --ref-section-px: 16px;
+    --ref-section-gap: 30px;
+    --ref-grid-listings-gap: 32px 16px;
+    --ref-grid-agents-gap: 32px 12px;
+    --ref-grid-split-gap: 28px;
+    --ref-grid-windows-gap: 7px;
+  }
+}

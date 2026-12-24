@@ -1,0 +1,153 @@
+// Typography Lock — exact scale from _reference/tokens.json (Hanken Grotesk)
+// Paired with IBM Plex Sans Arabic for RTL without altering Latin metrics.
+
+:root {
+  --font-ref-latin: 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
+  --font-ref-arabic: 'IBM Plex Sans Arabic', 'Cairo', system-ui, -apple-system, sans-serif;
+  --font-ref-stack: 'Hanken Grotesk', 'IBM Plex Sans Arabic', 'Cairo', system-ui, -apple-system, sans-serif;
+  --font-ref-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.type-h1,
+.type-h2,
+.type-h2-statement,
+.type-h3-lg,
+.type-h3,
+.type-price,
+.type-lead,
+.type-ui,
+.type-meta,
+.type-eyebrow,
+.type-input {
+  font-family: var(--font-ref-stack);
+  text-rendering: optimizeLegibility;
+}
+
+// Desktop 112px / 300 / 105.28px (0.94) / -5.04px (-0.045em)
+// Mobile   52px / 300 /  48.88px (0.94) / -2.34px (-0.045em)
+.type-h1 {
+  font-size: clamp(3.25rem, 1.857rem + 5.714vw, 7rem);
+  font-weight: 300;
+  line-height: 0.94;
+  letter-spacing: -0.045em;
+}
+
+// Desktop  72px / 300 /  72px (1.0) / -2.88px (-0.04em)
+// Mobile   40px / 300 /  40px (1.0) / -1.60px (-0.04em)
+.type-h2 {
+  font-size: clamp(2.5rem, 1.757rem + 3.048vw, 4.5rem);
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+// Desktop  64px / 300 / 69.12px (1.08) / -2.24px (-0.035em)
+// Mobile   34px / 300 / 36.72px (1.08) / -1.19px (-0.035em)
+.type-h2-statement {
+  font-size: clamp(2.125rem, 1.429rem + 2.857vw, 4rem);
+  font-weight: 300;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+}
+
+// Desktop  30px / 400 / 34.5px (1.15) / -0.75px (-0.025em)
+// Mobile   24px / 400 / 27.6px (1.15) / -0.60px (-0.025em)
+.type-h3-lg {
+  font-size: clamp(1.5rem, 1.361rem + 0.571vw, 1.875rem);
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+// Desktop  22px / 500 / 26.4px (1.2) / -0.33px (-0.015em)
+// Mobile   20px / 500 / 24.0px (1.2) / -0.30px (-0.015em)
+.type-h3 {
+  font-size: clamp(1.25rem, 1.204rem + 0.19vw, 1.375rem);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+// Desktop  26px / 400 / 28.6px (1.1) / -0.52px (-0.02em)
+// Mobile   22px / 400 / 24.2px (1.1) / -0.44px (-0.02em)
+.type-price {
+  font-size: clamp(1.375rem, 1.282rem + 0.381vw, 1.625rem);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+// Desktop  19px / 400 / 27.55px (1.45) / -0.19px (-0.01em)
+// Mobile   17px / 400 / 24.65px (1.45) / -0.17px (-0.01em)
+.type-lead {
+  font-size: clamp(1.0625rem, 1.016rem + 0.19vw, 1.1875rem);
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
+
+// UI / Nav links / Button labels: 15px / 500 / 18px (1.2) / -0.075px (-0.005em)
+.type-ui {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.005em;
+}
+
+// Desktop  14px / 400 / 20.3px (1.45)
+// Mobile   13px / 400 / 18.85px (1.45)
+.type-meta {
+  font-size: clamp(0.8125rem, 0.789rem + 0.095vw, 0.875rem);
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+// Desktop  12px / 500 / 15.6px (1.3) / 1.2px (0.1em) uppercase
+// Mobile   11px / 500 / 14.3px (1.3) / 1.1px (0.1em) uppercase
+.type-eyebrow {
+  font-size: clamp(0.6875rem, 0.664rem + 0.095vw, 0.75rem);
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+// Input / Select: 16px / 400 / 22.4px (1.4)
+.type-input {
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+// Preserve Arabic glyph ligatures under RTL (never apply negative/wide letter-spacing)
+[dir='rtl'] {
+  .type-h1,
+  .type-h2,
+  .type-h2-statement,
+  .type-h3-lg,
+  .type-h3,
+  .type-price,
+  .type-lead,
+  .type-ui,
+  .type-meta,
+  .type-eyebrow {
+    letter-spacing: 0;
+  }
+
+  .type-eyebrow {
+    text-transform: none;
+  }
+
+  .type-h1,
+  .type-h2,
+  .type-h2-statement {
+    line-height: 1.22;
+  }
+}
+
+.ref-latin {
+  font-family: var(--font-ref-latin);
+  direction: ltr;
+  unicode-bidi: isolate;
+}

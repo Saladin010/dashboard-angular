@@ -11,12 +11,18 @@ import { BrandingThemeService } from '../core/services/branding-theme.service';
   selector: 'app-layout',
   standalone: true,
   imports: [CommonModule, RouterModule, SidebarComponent, HeaderComponent],
+  host: {
+    '(document:keydown.escape)': 'closeMobileMenu()'
+  },
   template: `
     <div class="app-layout" [attr.dir]="i18n.dir()">
-      <app-sidebar [mobileOpen]="mobileMenuOpen()" (closeMenu)="mobileMenuOpen.set(false)"></app-sidebar>
+      <app-sidebar [mobileOpen]="mobileMenuOpen()" (closeMenu)="closeMobileMenu()"></app-sidebar>
 
       <div class="main-wrapper">
-        <app-header (menuToggle)="mobileMenuOpen.set(!mobileMenuOpen())"></app-header>
+        <app-header
+          [mobileOpen]="mobileMenuOpen()"
+          (menuToggle)="toggleMobileMenu()"
+        ></app-header>
 
         <main class="page-content">
           <router-outlet></router-outlet>
@@ -29,7 +35,10 @@ import { BrandingThemeService } from '../core/services/branding-theme.service';
       display: flex;
       min-height: 100vh;
       width: 100%;
-      background-color: var(--bg-body, #0b1120);
+      background-color: var(--ref-obsidian, #141312);
+      color: var(--ref-text-on-dark, #eeeae3);
+      font-family: var(--font-ref-stack);
+      overflow-x: clip;
     }
 
     .main-wrapper {
@@ -41,14 +50,16 @@ import { BrandingThemeService } from '../core/services/branding-theme.service';
 
     .page-content {
       flex: 1;
-      padding: 1.5rem;
-      max-width: 1400px;
+      padding: 1.75rem clamp(1rem, 2.5vw, 2.5rem);
+      max-width: var(--ref-container-max, 1440px);
       width: 100%;
       margin: 0 auto;
     }
 
     @media (max-width: 768px) {
-      .page-content { padding: 1rem; }
+      .page-content {
+        padding: 1rem;
+      }
     }
   `]
 })
@@ -67,5 +78,15 @@ export class LayoutComponent {
         this.brandingTheme.load();
       }
     });
+  }
+
+  toggleMobileMenu(): void {
+    this.mobileMenuOpen.update((open) => !open);
+  }
+
+  closeMobileMenu(): void {
+    if (this.mobileMenuOpen()) {
+      this.mobileMenuOpen.set(false);
+    }
   }
 }

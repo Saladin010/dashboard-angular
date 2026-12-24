@@ -1,4 +1,4 @@
-import { Component, inject, output } from '@angular/core';
+import { Component, inject, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { I18nService } from '../core/services/i18n.service';
 import { AuthService } from '../core/services/auth.service';
@@ -11,15 +11,24 @@ import { BrandingThemeService } from '../core/services/branding-theme.service';
   template: `
     <header class="top-header">
       <div class="header-content">
-        <div class="header-left">
-          <button type="button" class="menu-toggle-btn" (click)="menuToggle.emit()" aria-label="Toggle Menu">
-            ☰
+        <div class="header-start">
+          <button
+            type="button"
+            class="menu-toggle-btn"
+            [class.is-open]="mobileOpen()"
+            [attr.aria-expanded]="mobileOpen()"
+            (click)="menuToggle.emit()"
+            aria-label="Toggle Menu"
+          >
+            <span class="bar bar-top" aria-hidden="true"></span>
+            <span class="bar bar-bottom" aria-hidden="true"></span>
           </button>
+
           <div class="system-status">
             @if (!authService.isSuperAdmin() && brandingTheme.branding()?.logoUrl; as logoUrl) {
               <img [src]="logoUrl" alt="Logo" class="header-brand-logo" />
             } @else {
-              <span class="status-pulse"></span>
+              <span class="status-pulse" aria-hidden="true"></span>
             }
             <span class="status-text">
               {{
@@ -28,23 +37,30 @@ import { BrandingThemeService } from '../core/services/branding-theme.service';
                   : 'RealEstate3D Platform Admin'
               }}
             </span>
+            @if (authService.isSuperAdmin() || !brandingTheme.branding()?.logoUrl) {
+              <span class="mobile-wordmark ref-latin" aria-hidden="true">
+                <strong>RealEstate</strong><span>3D</span>
+              </span>
+            }
           </div>
         </div>
 
-        <div class="header-right">
+        <div class="header-end">
           <button type="button" class="lang-toggle-btn" (click)="i18n.toggleLanguage()">
-            {{ i18n.currentLang() === 'ar' ? 'English' : 'العربية' }}
+            <span class="lang-dot" aria-hidden="true"></span>
+            <span>{{ i18n.currentLang() === 'ar' ? 'English' : 'العربية' }}</span>
           </button>
 
           <div class="user-chip">
-            <span class="role-tag">
+            <span class="role-tag type-eyebrow">
               {{
                 authService.isSuperAdmin()
                   ? 'SUPER ADMIN'
                   : (authService.isAdmin() ? 'ADMIN' : 'AGENT')
               }}
             </span>
-            <span class="user-email">{{ authService.currentUser()?.email }}</span>
+            <span class="chip-divider" aria-hidden="true"></span>
+            <span class="user-email ref-latin">{{ authService.currentUser()?.email }}</span>
           </div>
         </div>
       </div>
@@ -52,12 +68,18 @@ import { BrandingThemeService } from '../core/services/branding-theme.service';
   `,
   styles: [`
     .top-header {
-      height: 64px;
-      background-color: var(--bg-surface, #1e293b);
-      border-bottom: 1px solid var(--border-color, #334155);
-      padding: 0 1.25rem;
+      height: 76px;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background-color: rgba(20, 19, 18, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--ref-border-dark);
+      padding-inline: clamp(1rem, 2.5vw, 2.5rem);
       display: flex;
       align-items: center;
+      font-family: var(--font-ref-stack);
     }
 
     .header-content {
@@ -66,96 +88,188 @@ import { BrandingThemeService } from '../core/services/branding-theme.service';
       align-items: center;
       justify-content: space-between;
       gap: 0.75rem;
+      min-width: 0;
     }
 
-    .header-left {
+    .header-start {
       display: flex;
       align-items: center;
       gap: 0.75rem;
+      min-width: 0;
     }
 
+    /* Circular minimalist toggle mirroring _reference/section-02-nav-mobile.png */
     .menu-toggle-btn {
       display: none;
-      width: 36px;
-      height: 36px;
-      border-radius: 0.45rem;
-      border: 1px solid #334155;
-      background: #0f172a;
-      color: var(--text-main, #f8fafc);
-      font-size: 1.1rem;
+      position: relative;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1px solid var(--ref-border-dark);
+      background-color: var(--ref-ink);
+      color: var(--ref-text-on-dark);
       align-items: center;
       justify-content: center;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition:
+        background-color var(--dur-glow) var(--ease-subtle),
+        border-color var(--dur-glow) var(--ease-subtle);
+
+      &:hover {
+        background-color: var(--ref-ink-hover);
+      }
+
+      .bar {
+        position: absolute;
+        width: 18px;
+        height: 1.5px;
+        border-radius: 1px;
+        background-color: currentColor;
+        transition: transform var(--dur-switch) var(--ease-tactile);
+      }
+
+      .bar-top { transform: translateY(-3.5px); }
+      .bar-bottom { transform: translateY(3.5px); }
+
+      &.is-open {
+        .bar-top { transform: translateY(0) rotate(45deg); }
+        .bar-bottom { transform: translateY(0) rotate(-45deg); }
+      }
     }
 
     .system-status {
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 0.5rem;
-      font-size: 0.75rem;
-      color: var(--text-muted, #94a3b8);
-      font-family: monospace;
+      gap: 0.6rem;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--ref-text-on-dark);
+      min-width: 0;
 
       .status-pulse {
-        width: 8px;
-        height: 8px;
+        width: 7px;
+        height: 7px;
         border-radius: 50%;
-        background-color: var(--primary, #10b981);
-        box-shadow: 0 0 8px var(--primary, #10b981);
+        background-color: var(--ref-brand-primary);
+        box-shadow: 0 0 10px 2px color-mix(in srgb, var(--ref-brand-primary) 55%, transparent);
+        flex-shrink: 0;
       }
 
       .header-brand-logo {
-        width: 24px;
-        height: 24px;
-        border-radius: 0.3rem;
+        width: 26px;
+        height: 26px;
+        border-radius: var(--ref-radius-md);
         object-fit: cover;
-        border: 1px solid var(--border-color, #334155);
+        border: 1px solid var(--ref-border-dark);
+        flex-shrink: 0;
+      }
+
+      .status-text {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .mobile-wordmark {
+        display: none;
+        font-size: 0.9375rem;
+        line-height: 1;
+        letter-spacing: -0.02em;
+        color: var(--ref-text-on-dark);
+        strong { font-weight: 500; }
+        span { font-weight: 300; color: var(--ref-text-on-dark-muted); }
       }
     }
 
-    .header-right {
+    .header-end {
       display: flex;
       align-items: center;
       gap: 0.75rem;
+      flex-shrink: 0;
+    }
 
-      .lang-toggle-btn {
-        padding: 0.35rem 0.75rem;
-        border-radius: 0.375rem;
-        background-color: #0f172a;
-        border: 1px solid #334155;
-        color: var(--text-main, #f8fafc);
-        font-size: 0.75rem;
-        font-weight: 600;
-        &:hover {
-          border-color: #10b981;
-        }
+    .lang-toggle-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.45rem 1rem;
+      border-radius: var(--ref-radius-pill);
+      background-color: transparent;
+      border: 1px solid var(--ref-border-dark);
+      color: var(--ref-text-on-dark);
+      font-family: var(--font-ref-stack);
+      font-size: 0.8125rem;
+      font-weight: 500;
+      white-space: nowrap;
+      transition:
+        background-color var(--dur-switch) var(--ease-tactile),
+        color var(--dur-switch) var(--ease-tactile),
+        border-color var(--dur-switch) var(--ease-tactile);
+
+      .lang-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background-color: var(--ref-amber);
+        box-shadow: var(--ref-shadow-glow-sm);
       }
 
-      .user-chip {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        background-color: #0f172a;
-        padding: 0.25rem 0.75rem;
-        border-radius: 9999px;
-        border: 1px solid #334155;
+      &:hover {
+        background-color: var(--ref-text-on-dark);
+        border-color: var(--ref-text-on-dark);
+        color: var(--ref-ink);
+      }
+    }
 
-        .role-tag {
-          font-size: 0.65rem;
-          font-weight: 800;
-          color: #10b981;
-          letter-spacing: 0.05em;
-        }
+    .user-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      background-color: var(--ref-dark-glass);
+      padding: 0.38rem 0.9rem;
+      border-radius: var(--ref-radius-pill);
+      border: 1px solid var(--ref-border-dark);
 
-        .user-email {
-          font-size: 0.75rem;
-          color: var(--text-muted, #94a3b8);
-        }
+      .role-tag {
+        font-size: 0.6875rem;
+        color: var(--ref-amber);
+        white-space: nowrap;
+      }
+
+      .chip-divider {
+        width: 1px;
+        height: 12px;
+        background-color: var(--ref-border-dark);
+      }
+
+      .user-email {
+        font-size: 0.8125rem;
+        color: var(--ref-text-on-dark-muted);
+        white-space: nowrap;
       }
     }
 
     @media (max-width: 768px) {
+      .top-header {
+        height: 68px;
+        padding-inline: 1rem;
+      }
+
       .menu-toggle-btn { display: inline-flex; }
-      .user-email, .status-text { display: none; }
+      .status-text,
+      .status-pulse,
+      .chip-divider,
+      .user-email { display: none; }
+      .system-status .mobile-wordmark { display: inline-flex; }
+
+      .lang-toggle-btn {
+        padding: 0.42rem 0.85rem;
+      }
+
+      .user-chip {
+        padding: 0.38rem 0.72rem;
+      }
     }
   `]
 })
@@ -163,5 +277,6 @@ export class HeaderComponent {
   readonly i18n = inject(I18nService);
   readonly authService = inject(AuthService);
   readonly brandingTheme = inject(BrandingThemeService);
+  readonly mobileOpen = input(false);
   readonly menuToggle = output<void>();
 }

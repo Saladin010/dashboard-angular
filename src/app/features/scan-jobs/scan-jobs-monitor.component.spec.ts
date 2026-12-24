@@ -528,4 +528,37 @@ describe('ScanJobsMonitorComponent (W2.3b Upload Recovery & W2.6 Paging)', () =>
     ]);
     expect(component.scan()?.status).toBe('PendingProcessing');
   });
+
+  it('renders mixed room statuses, share links, and token modal with zero emojis and closes on Escape', () => {
+    const richScan = makeScan({
+      status: 'Processing',
+      rooms: [
+        { ...makeRoom('living', 'Completed', 12_400_000), roomLabel: 'الصالة الرئيسية', engineUsed: 'NerfstudioGsplat', outputSizeBytes: 12_400_000, gaussianCount: 145000 },
+        { ...makeRoom('kitchen', 'Failed', 4_200_000), roomLabel: 'المطبخ', errorMessage: 'Insufficient feature overlap' }
+      ]
+    });
+    component.loadScan(scanId, propId);
+    httpTesting.expectOne(`${API_CONFIG.baseUrl}${API_CONFIG.endpoints.scans.get(scanId)}`).flush(richScan);
+    httpTesting.expectOne(`${API_CONFIG.baseUrl}${API_CONFIG.endpoints.properties.shareLinks(propId)}`).flush([
+      { id: 'sl-1', propertyId: propId, token: 'tok-abc-123', isActive: true, viewCount: 142, createdBy: 'agent-1', createdAt: '2026-12-20T00:00:00Z' }
+    ]);
+    component.showAdvancedTools.set(true);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
+    expect(fixture.nativeElement.textContent).toContain('Insufficient feature overlap');
+
+    component.dispatchTokenData.set({ scanId, workerToken: 're3d_tok_test', expiresAt: '2026-12-24T06:00:00Z' });
+    component.showTokenModal.set(true);
+    fixture.detectChanges();
+    expect(component.getPythonSnippet()).toContain('re3d_tok_test');
+    expect(fixture.nativeElement.querySelector('pre')?.textContent).toContain('re3d_tok_test');
+
+    component.onEscapeKey();
+    expect(component.showTokenModal()).toBeFalse();
+
+    component.showCreateModal.set(true);
+    component.onEscapeKey();
+    expect(component.showCreateModal()).toBeFalse();
+  });
 });
