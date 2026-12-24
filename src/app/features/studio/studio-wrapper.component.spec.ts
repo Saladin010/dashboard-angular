@@ -1748,4 +1748,45 @@ describe('StudioWrapperComponent (Property Assembly Studio)', () => {
       API_CONFIG.studioBaseUrl
     );
   });
+
+  it('clears stale furniture selection when switching rooms via studio:roomSelected or inspector list', () => {
+    bootstrapAssembly();
+    const s1 = component.sessions()[0];
+    component.addRoomFromSession(s1, s1.rooms[0]);
+    const room1 = component.activeInstanceId();
+    component.addRoomFromSession(s1, s1.rooms[1]);
+    const room2 = component.activeInstanceId();
+
+    component.selectedFurnitureId.set('furn-1');
+    component.stagedFurniture.set([
+      {
+        instanceId: 'furn-1',
+        furnitureAssetId: 'fa-1',
+        roomInstanceId: room2,
+        label: 'كنبة',
+        transform: { position: [0, 0, 0], rotationEulerDeg: [0, 0, 0], scale: 1 }
+      }
+    ]);
+    expect(component.activeSelectionKind()).toBe('furniture');
+
+    // Simulate inbound click-select from 3D viewport
+    const editorWin = component.editorFrame!.nativeElement.contentWindow!;
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: editorWin,
+        origin: API_CONFIG.studioBaseUrl,
+        data: { type: 'studio:roomSelected', instanceId: room1 }
+      })
+    );
+    expect(component.activeInstanceId()).toBe(room1);
+    expect(component.selectedFurnitureId()).toBeNull();
+    expect(component.activeSelectionKind()).toBe('room');
+
+    // Also clear when selecting another room from the inspector list
+    component.selectedFurnitureId.set('furn-1');
+    component.selectAssemblyRoom(room2, false);
+    expect(component.activeInstanceId()).toBe(room2);
+    expect(component.selectedFurnitureId()).toBeNull();
+    expect(component.activeSelectionKind()).toBe('room');
+  });
 });

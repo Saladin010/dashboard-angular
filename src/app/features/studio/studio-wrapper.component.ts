@@ -949,6 +949,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
     const room = this.assembledRoomsMap().get(instanceId);
     if (!room) return;
 
+    this.selectedFurnitureId.set(null);
     this.activeInstanceId.set(instanceId);
     this.applyAssemblyCropSliders(room);
     this.refreshHotspotTargetDefault();
@@ -3133,6 +3134,7 @@ export class StudioWrapperComponent implements OnInit, OnDestroy {
           typeof instanceId === 'string' &&
           this.assembledRoomsMap().has(instanceId)
         ) {
+          this.selectedFurnitureId.set(null);
           this.activeInstanceId.set(instanceId);
           this.applyAssemblyCropSliders(this.assembledRoomsMap().get(instanceId) ?? null);
           this.refreshHotspotTargetDefault();
